@@ -1,0 +1,457 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Ločilni kondenzator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Postavitev: shema čez vso širino → napis faze in krmilniki → osciloskop + meritve. Zaslon osciloskopa je namenoma vedno temen. */
+:root{
+  --bg:#f3f4f1; --surface:#ffffff; --ink:#1c2420; --muted:#5f6b65; --line:#d6dbd6;
+  --wire:#3a4540; --hot:#d9480f; --cap:#0b8a86; --sig:#2b59c3; --chip:#eef1ec;
+  --f-display:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-body:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --scr-bg:#0c1411; --scr-grid:#1d2a25; --scr-text:#b9c8c1;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#121614; --surface:#1a201d; --ink:#e4ebe7; --muted:#97a39d; --line:#2c3531;
+  --wire:#aab6b0; --hot:#ff7a3d; --cap:#3fd0c9; --sig:#7ea2ff; --chip:#1f2622; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121614; --surface:#1a201d; --ink:#e4ebe7; --muted:#97a39d; --line:#2c3531;
+  --wire:#aab6b0; --hot:#ff7a3d; --cap:#3fd0c9; --sig:#7ea2ff; --chip:#1f2622; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;display:grid;gap:18px}
+h1{font-family:var(--f-display);font-weight:800;font-size:clamp(1.6rem,3.2vw,2.3rem);letter-spacing:-.01em;margin:0;text-wrap:balance}
+.lead{margin:4px 0 0;color:var(--muted);max-width:70ch}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.schem{overflow-x:auto}
+.schem svg{display:block;width:100%;min-width:640px;height:auto}
+.controls{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;padding:14px 16px}
+.controls label{display:flex;gap:8px;align-items:center;font-size:.92rem;color:var(--muted)}
+button{font:600 .9rem var(--f-body);border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--wire)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:7.5em}
+.seg{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:7px 11px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--cap);color:#fff}
+input[type=range]{accent-color:var(--hot)}
+#time{width:min(320px,60vw)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.phase{padding:14px 16px;display:grid;gap:4px;border-left:4px solid var(--hot)}
+.phase .tag{font:600 .72rem var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.phase p{margin:0;font-size:1.02rem;max-width:80ch;min-height:3em}
+.lower{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+@media (max-width:860px){.lower{grid-template-columns:minmax(0,1fr)}}
+.scope{background:var(--scr-bg);border-radius:10px;padding:10px;min-width:0}
+.scope canvas{display:block;width:100%;height:440px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:6px 6px 2px;font:400 .78rem var(--f-mono);color:var(--scr-text)}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.side{display:grid;gap:14px;align-content:start}
+.meas{padding:14px 16px;display:grid;gap:10px}
+.meas h2,.sweep h2{font:700 .8rem var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
+.kv{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding-bottom:6px}
+.kv:last-child{border-bottom:0}
+.kv span:first-child{color:var(--muted);font-size:.9rem}
+.kv b{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:600}
+.sweep{padding:14px 16px;display:grid;gap:8px}
+.sweep svg{width:100%;height:auto;display:block}
+.sweep p{margin:0;font-size:.85rem;color:var(--muted)}
+details{padding:12px 16px}
+summary{cursor:pointer;font-weight:700}
+details ul{margin:8px 0 0;padding-left:1.2em;color:var(--muted);font-size:.9rem;max-width:90ch}
+/* shema */
+.w{stroke:var(--wire);stroke-width:2;fill:none}
+.wthin{stroke:var(--wire);stroke-width:1.4;fill:none}
+.coil{stroke:var(--wire);stroke-width:2;fill:none}
+.coilhot{stroke:var(--hot);stroke-width:3;fill:none}
+.flow{fill:none;stroke-width:4;stroke-linecap:round;stroke-dasharray:2 12}
+.lbl{fill:var(--ink);font:500 13px var(--f-body)}
+.sm{fill:var(--muted);font:400 11.5px var(--f-mono)}
+.val{fill:var(--ink);font:600 13px var(--f-mono)}
+.chipbox{fill:var(--chip);stroke:var(--wire);stroke-width:1.4;stroke-dasharray:6 4}
+.plate{stroke:var(--wire);stroke-width:3.5}
+.capplate{stroke:var(--cap);stroke-width:3.5}
+.dot{fill:var(--wire)}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Ločilni kondenzator</h1>
+    <p class="lead">CMOS izhod preklaplja bremensko kapacitivnost. Ob polnjenju mora tok iz napajanja v nanosekundah narasti, induktivnost napajalne povezave pa temu nasprotuje: u = L·di/dt. Primerjajte vezje brez ločilnega kondenzatorja, s kondenzatorjem daleč od čipa in tik ob priključku VDD.</p>
+  </header>
+
+  <div class="panel schem">
+    <svg id="sch" viewBox="0 0 960 400" role="img" aria-label="Shema: regulator, napajalna povezava z induktivnostjo, ločilni kondenzator, CMOS izhod z bremensko kapacitivnostjo">
+      <!-- GND vodilo -->
+      <path class="w" d="M80 362 H910"/>
+      <text class="sm" x="84" y="384">masa (GND)</text>
+      <!-- regulator -->
+      <rect x="40" y="58" width="80" height="60" rx="6" fill="none" stroke="var(--wire)" stroke-width="1.6"/>
+      <text class="lbl" x="80" y="84" text-anchor="middle">regulator</text>
+      <text class="val" x="80" y="104" text-anchor="middle">3,3 V</text>
+      <path class="w" d="M80 118 V362"/>
+      <!-- povezava regulator - začetek tiskanine -->
+      <path class="w" d="M120 80 H250"/>
+      <circle class="dot" cx="250" cy="80" r="3"/>
+      <!-- tuljava: 20 zank po 1 mm -->
+      <path id="coil" class="coil" d=""/>
+      <path id="coilhot" class="coilhot" d=""/>
+      <path class="w" d="M650 80 H670"/>
+      <text class="sm" x="450" y="30" text-anchor="middle">napajalna povezava na tiskanini, 20 mm  (ocena 1 nH/mm → L ≈ 20 nH)</text>
+      <text id="lseg" class="val" x="450" y="52" text-anchor="middle" fill="var(--hot)"></text>
+      <!-- merilo v mm -->
+      <g id="ruler"></g>
+      <!-- ločilni kondenzator (premični) -->
+      <g id="capg">
+        <path class="w" id="capw1" d=""/>
+        <line class="capplate" id="cp1"/>
+        <line class="capplate" id="cp2"/>
+        <path class="w" id="capw2" d=""/>
+        <circle class="dot" id="captap" r="3.5"/>
+        <text class="lbl" id="capl" text-anchor="start">100 nF</text>
+        <text class="sm" id="capd" text-anchor="start"></text>
+      </g>
+      <!-- čip -->
+      <rect class="chipbox" x="670" y="30" width="180" height="300" rx="8"/>
+      <text class="sm" x="760" y="322" text-anchor="middle">integrirano vezje</text>
+      <rect x="664" y="74" width="12" height="12" fill="var(--surface)" stroke="var(--wire)" stroke-width="1.4"/>
+      <text class="sm" x="680" y="70">VDD</text>
+      <path class="w" d="M676 80 H800 V108"/>
+      <!-- PMOS -->
+      <path class="w" d="M800 108 V122 M800 158 V200"/>
+      <line id="chP" x1="800" y1="122" x2="800" y2="158" stroke-width="5" stroke-linecap="round"/>
+      <path class="w" d="M788 124 V156"/>
+      <circle cx="782" cy="140" r="4.5" fill="var(--surface)" stroke="var(--wire)" stroke-width="1.8"/>
+      <text class="lbl" x="812" y="136">PMOS</text>
+      <text id="stP" class="sm" x="812" y="152"></text>
+      <!-- NMOS -->
+      <path class="w" d="M800 200 V242 M800 278 V330"/>
+      <line id="chN" x1="800" y1="242" x2="800" y2="278" stroke-width="5" stroke-linecap="round"/>
+      <path class="w" d="M788 244 V276 M777 260 H788"/>
+      <text class="lbl" x="812" y="256">NMOS</text>
+      <text id="stN" class="sm" x="812" y="272"></text>
+      <path class="w" d="M800 330 V362"/>
+      <rect x="794" y="324" width="12" height="12" fill="var(--surface)" stroke="var(--wire)" stroke-width="1.4"/>
+      <!-- vrata -->
+      <path class="w" d="M700 200 H760 M760 140 V260 M760 140 H777 M760 260 H777"/>
+      <circle class="dot" cx="760" cy="200" r="3"/>
+      <text class="lbl" x="700" y="190">vhod</text>
+      <text id="vinv" class="val" x="700" y="222"></text>
+      <!-- izhod -->
+      <circle class="dot" cx="800" cy="200" r="3"/>
+      <path class="w" d="M800 200 H910 V244 M910 256 V362"/>
+      <rect x="844" y="194" width="12" height="12" fill="var(--surface)" stroke="var(--wire)" stroke-width="1.4"/>
+      <line class="plate" x1="890" y1="244" x2="930" y2="244"/>
+      <line class="plate" x1="890" y1="256" x2="930" y2="256"/>
+      <text class="lbl" x="864" y="186">izhod</text>
+      <text id="voutv" class="val" x="864" y="226"></text>
+      <text class="lbl" x="905" y="290" text-anchor="end">C<tspan dy="4" font-size="10">L</tspan><tspan dy="-4"> = 200 pF</tspan></text>
+      <text class="sm" x="905" y="306" text-anchor="end">8 izhodov hkrati</text>
+      <!-- napetost na priključku VDD -->
+      <text class="sm" x="682" y="112">VDD čipa</text>
+      <text id="vpv" class="val" x="682" y="134" font-size="16"></text>
+      <!-- tokovne poti (animirane) -->
+      <path id="fU" class="flow" stroke="var(--hot)"/>
+      <path id="fD" class="flow" stroke="var(--hot)"/>
+      <path id="fC" class="flow" stroke="var(--cap)"/>
+      <path id="fP" class="flow" stroke="var(--hot)" d="M800 108 V200"/>
+      <path id="fL" class="flow" stroke="var(--hot)" d="M800 200 H910 V244"/>
+      <path id="fN" class="flow" stroke="var(--sig)" d="M800 200 V362"/>
+      <path id="fLg" class="flow" stroke="var(--hot)" d="M910 256 V362"/>
+    </svg>
+  </div>
+
+  <div class="panel controls">
+    <button id="play" class="primary" type="button">Ustavi</button>
+    <label for="time">čas <input id="time" type="range" min="0" max="60" step="0.02" value="27.5"> <span id="tval" class="mono">27,5 ns</span></label>
+    <label for="speed">hitrost
+      <select id="speed"><option value="1.5">počasi</option><option value="4" selected>normalno</option></select>
+    </label>
+    <div class="seg" role="group" aria-label="Ločilni kondenzator">
+      <button id="pNone" type="button" aria-pressed="true">brez</button>
+      <button id="pFar" type="button" aria-pressed="false">daleč (20 mm)</button>
+      <button id="pNear" type="button" aria-pressed="false">ob priključku</button>
+    </div>
+    <label for="dist">oddaljenost kondenzatorja <input id="dist" type="range" min="0" max="20" step="1" value="0" disabled> <span id="dval" class="mono">—</span></label>
+  </div>
+
+  <div class="panel phase" aria-live="polite">
+    <span class="tag" id="ptag">faza</span>
+    <p id="ptxt"></p>
+  </div>
+
+  <div class="lower">
+    <div class="scope">
+      <canvas id="scope" aria-label="Časovni potek vhoda, izhoda, napetosti VDD na čipu in tokov"></canvas>
+      <div class="legend">
+        <span><i style="background:#9fb0a8"></i>vhod</span>
+        <span><i style="background:#7cc4ff"></i>izhod</span>
+        <span><i style="background:#ffb347"></i>VDD na čipu</span>
+        <span><i style="background:#ffb34766"></i>VDD brez kondenzatorja</span>
+        <span><i style="background:#ff6b5a"></i>tok v čip</span>
+        <span><i style="background:#3fd0c9"></i>tok iz kondenzatorja</span>
+        <span><i style="background:#c9a6ff"></i>tok iz regulatorja</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="panel meas">
+        <h2>Meritve (polnjenje C<sub>L</sub>)</h2>
+        <div class="kv"><span>najnižja VDD na čipu</span><b id="mMin"></b></div>
+        <div class="kv"><span>padec ΔV</span><b id="mDv"></b></div>
+        <div class="kv"><span>največji tok v čip</span><b id="mI"></b></div>
+        <div class="kv"><span>največji tok iz regulatorja</span><b id="mIu"></b></div>
+        <div class="kv"><span>induktivnost do vira naboja</span><b id="mL"></b></div>
+      </div>
+      <div class="panel sweep">
+        <h2>Padec glede na oddaljenost</h2>
+        <svg id="sw" viewBox="0 0 280 150" role="img" aria-label="Padec napetosti v odvisnosti od oddaljenosti kondenzatorja"></svg>
+        <p>Vsaka točka je ločena simulacija. Črtkana črta: brez kondenzatorja.</p>
+      </div>
+    </div>
+  </div>
+
+  <details class="panel">
+    <summary>Model in poenostavitve</summary>
+    <ul>
+      <li>Tranzistorja sta napetostno krmiljena upora: prevodnost od 0 (pod pragom 0,7 V) do 50 mS (20 Ω) linearno z napetostjo vrat.</li>
+      <li>Breme: 8 izhodov, ki preklopijo hkrati, skupaj C<sub>L</sub> = 200 pF. Za polnjenje je potrebnih Q = C<sub>L</sub>·V = 200 pF × 3,3 V = 0,66 nC.</li>
+      <li>Povezava: 20 mm, ocena 1 nH/mm in skupaj 0,3 Ω; regulator: 5 nH. Kondenzator 100 nF z lastno induktivnostjo 0,4 nH in 0,3 Ω.</li>
+      <li>Kapacitivnost na čipu: 100 pF neposredno in 400 pF prek 2 Ω (izgube dušijo nihanje).</li>
+      <li>Masa je idealna. V resnici ima tudi povratna pot induktivnost; enak pojav na masi se imenuje »ground bounce«.</li>
+      <li>Vrednosti so ilustrativne in prikažejo red velikosti, ne podatkov konkretnega vezja.</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+(() => {
+  // ---------- simulacija vezja (simplektični Euler, dt = 1 ps) ----------
+  const V0 = 3.3, T = 60e-9, DT = 1e-12, DEC = 20, NS = Math.round(T / DT / DEC);
+  function simulate(cap, d) {
+    const L0 = 5e-9, R0 = 0.05;
+    const Lup = Math.max(0.2e-9, (20 - d) * 1e-9), Ldn = 0.4e-9 + d * 1e-9;
+    const Rup = 0.3 * (20 - d) / 20 + 0.005, Rdn = 0.3 * d / 20 + 0.005;
+    const Cp = 20e-12, ESL = 0.4e-9, ESR = 0.3, Cd = 100e-9, CL = 200e-12, C1 = 100e-12, C2 = 400e-12, Rs = 2;
+    const G = 0.05, Vt = 0.7;
+    let iL0 = 0, iu = 0, idn = 0, ic = 0, vF = V0, vX = V0, vP = V0, vO = V0, vC = V0, vC2 = V0;
+    const k = ['vin','vout','vp','iu','idn','ic','ip','inn','gp','gn','qU','qD','qC','qP','qN','qL'];
+    const o = {}; k.forEach(n => o[n] = new Float32Array(NS + 1));
+    let qU = 0, qD = 0, qC = 0, qP = 0, qN = 0, qL = 0;
+    const steps = NS * DEC;
+    for (let s = 0; s <= steps; s++) {
+      const t = s * DT, r = 1e-9;
+      const vi = t < 5e-9 ? 0 : t < 25e-9 ? V0 * Math.min(1, (t - 5e-9) / r) : V0 * Math.max(0, 1 - (t - 25e-9) / r);
+      const gp = G * Math.min(1, Math.max(0, (V0 - vi - Vt) / (V0 - Vt)));
+      const gn = G * Math.min(1, Math.max(0, (vi - Vt) / (V0 - Vt)));
+      const ip = gp * (vP - vO), inn = gn * vO, i2 = (vP - vC2) / Rs;
+      iL0 += DT * (V0 - vF - R0 * iL0) / L0;
+      iu  += DT * (vF - vX - Rup * iu) / Lup;
+      idn += DT * (vX - vP - Rdn * idn) / Ldn;
+      if (cap) ic += DT * (vX - vC - ESR * ic) / ESL;
+      vC  += DT * ic / Cd;  vC2 += DT * i2 / C2;
+      vF  += DT * (iL0 - iu) / Cp;
+      vX  += DT * (iu - idn - ic) / Cp;
+      vP  += DT * (idn - ip - i2) / C1;
+      vO  += DT * (ip - inn) / CL;
+      qU += iu * DT; qD += idn * DT; qC += -ic * DT; qP += ip * DT; qN += inn * DT; qL += (ip - inn) * DT;
+      if (s % DEC === 0) {
+        const j = s / DEC;
+        o.vin[j] = vi; o.vout[j] = vO; o.vp[j] = vP; o.iu[j] = iu; o.idn[j] = idn; o.ic[j] = -ic;
+        o.ip[j] = ip; o.inn[j] = inn; o.gp[j] = gp / G; o.gn[j] = gn / G;
+        o.qU[j] = qU * 1e9; o.qD[j] = qD * 1e9; o.qC[j] = qC * 1e9; o.qP[j] = qP * 1e9; o.qN[j] = qN * 1e9; o.qL[j] = qL * 1e9;
+      }
+    }
+    // meritve v intervalu polnjenja (po 25 ns)
+    const j0 = Math.round(25e-9 / DT / DEC);
+    let mn = 9, imax = 0, iumax = 0;
+    for (let j = j0; j <= NS; j++) { mn = Math.min(mn, o.vp[j]); imax = Math.max(imax, o.idn[j]); iumax = Math.max(iumax, o.iu[j]); }
+    o.min = mn; o.imax = imax; o.iumax = iumax; o.cap = cap; o.d = d;
+    return o;
+  }
+
+  const ref = simulate(false, 0);
+  const sweep = []; for (let d = 0; d <= 20; d++) sweep.push(simulate(true, d));
+  let cur = ref;
+
+  // ---------- stanje ----------
+  const $ = id => document.getElementById(id);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let t = 27.5, playing = !reduce, capOn = false, dist = 0, last = null;
+  const fmt = (x, n = 2) => x.toFixed(n).replace('.', ',');
+
+  // ---------- shema ----------
+  function coilPath(x0, x1) { let p = `M${x0} 80`; for (let x = x0; x < x1 - 0.1; x += 20) p += ' a10 10 0 0 1 20 0'; return p; }
+  $('coil').setAttribute('d', coilPath(250, 650));
+  (() => { let g = ''; for (let m = 0; m <= 20; m += 5) { const x = 650 - 20 * m; g += `<line x1="${x}" y1="96" x2="${x}" y2="102" stroke="var(--muted)" stroke-width="1"/><text class="sm" x="${x}" y="114" text-anchor="middle">${m} mm</text>`; } $('ruler').innerHTML = g; })();
+
+  function layout() {
+    const xT = 650 - 20 * dist;
+    $('capg').style.display = capOn ? '' : 'none';
+    if (capOn) {
+      $('capw1').setAttribute('d', `M${xT} 80 V190`);
+      $('capw2').setAttribute('d', `M${xT} 202 V362`);
+      for (const [id, y] of [['cp1', 190], ['cp2', 202]]) { const e = $(id); e.setAttribute('x1', xT - 18); e.setAttribute('x2', xT + 18); e.setAttribute('y1', y); e.setAttribute('y2', y); }
+      const tap = $('captap'); tap.setAttribute('cx', xT); tap.setAttribute('cy', 80);
+      const lx = xT > 560 ? xT - 76 : xT + 24;
+      $('capl').setAttribute('x', lx); $('capl').setAttribute('y', 200);
+      $('capd').setAttribute('x', lx); $('capd').setAttribute('y', 218);
+      $('capd').textContent = `${dist} mm od čipa`;
+      $('coilhot').setAttribute('d', dist > 0 ? coilPath(xT, 650) : '');
+      $('lseg').textContent = `med kondenzatorjem in čipom: L ≈ ${fmt(0.4 + dist, 1)} nH`;
+      $('fU').setAttribute('d', `M120 80 H250 ${coilPath(250, xT).slice(7)}`);
+      $('fD').setAttribute('d', `M${xT} 80 ${dist > 0 ? coilPath(xT, 650).replace(/^M\S+ 80/, '') : ''} H800 V108`);
+      $('fC').setAttribute('d', `M${xT} 362 V202 M${xT} 190 V80`);
+    } else {
+      $('coilhot').setAttribute('d', coilPath(250, 650));
+      $('lseg').textContent = 'med regulatorjem in čipom: L ≈ 25 nH';
+      $('fU').setAttribute('d', `M120 80 H250 ${coilPath(250, 650).slice(7)} H800 V108`);
+      $('fD').setAttribute('d', ''); $('fC').setAttribute('d', '');
+    }
+  }
+
+  const K = 260; // px premika črtic na nC naboja
+  function setFlow(id, q, i, scale = 0.03) {
+    const e = $(id); e.style.strokeDashoffset = (-q * K).toFixed(1);
+    e.style.opacity = Math.min(1, Math.abs(i) / scale).toFixed(2);
+  }
+
+  function phaseText(o) {
+    const dv = V0 - o.min;
+    if (t < 5) return ['mirovanje', 'Vhod = 0: PMOS prevaja, NMOS je zaprt, izhod = 1. Bremenska kapacitivnost je polna, tok ne teče.'];
+    if (t < 6.6) return ['vhod 0 → 1', 'Med preklopom sta oba tranzistorja kratek čas delno odprta, zato steče majhen prečni tok iz VDD v maso.'];
+    if (t < 25) return ['praznjenje C_L', 'NMOS prazni C_L v maso. Tok teče le v zanki izhod – NMOS – masa, zato napajalna povezava ni obremenjena.'];
+    if (t < 26.6) return ['vhod 1 → 0', 'PMOS se odpre, NMOS zapre. C_L se mora napolniti iz VDD: v nekaj ns je potrebnih 0,66 nC naboja.'];
+    if (t < 46) {
+      if (!o.cap) return ['polnjenje C_L – brez kondenzatorja', `Tok skozi povezavo mora v nekaj ns narasti na ${Math.round(o.imax * 1000)} mA. Induktivnost (u = L·di/dt) temu nasprotuje, zato VDD na čipu pade za ${fmt(dv)} V in nato zaniha.`];
+      if (o.d <= 3) return ['polnjenje C_L – kondenzator ob priključku', `Naboj da ločilni kondenzator. Zanka kondenzator – čip ima le ${fmt(0.4 + o.d, 1)} nH, zato VDD pade le za ${fmt(dv)} V. Regulator kondenzator dopolni počasi, z največ ${Math.round(o.iumax * 1000)} mA.`];
+      return ['polnjenje C_L – kondenzator daleč', `Kondenzator da naboj, a tok mora do čipa še skozi ${o.d} mm povezave (≈ ${fmt(0.4 + o.d, 1)} nH). Padec ${fmt(dv)} V je skoraj tak kot brez kondenzatorja (${fmt(V0 - ref.min)} V).`];
+    }
+    return ['umiritev', 'Nihanje se izduši, VDD se vrne na 3,3 V. Vsak naslednji preklop ponovi isto zgodbo – pri 100 MHz sto milijonkrat na sekundo.'];
+  }
+
+  function drawSchem() {
+    const o = cur, j = Math.min(NS, Math.max(0, Math.round(t * 1e-9 / DT / DEC)));
+    const gp = o.gp[j], gn = o.gn[j];
+    const cP = $('chP'), cN = $('chN');
+    cP.setAttribute('stroke', gp > 0.05 ? 'var(--hot)' : 'var(--line)'); cP.style.opacity = (0.35 + 0.65 * gp).toFixed(2);
+    cN.setAttribute('stroke', gn > 0.05 ? 'var(--sig)' : 'var(--line)'); cN.style.opacity = (0.35 + 0.65 * gn).toFixed(2);
+    $('stP').textContent = gp > 0.95 ? 'prevaja' : gp < 0.02 ? 'zaprt' : 'delno odprt';
+    $('stN').textContent = gn > 0.95 ? 'prevaja' : gn < 0.02 ? 'zaprt' : 'delno odprt';
+    $('vinv').textContent = fmt(o.vin[j]) + ' V';
+    $('voutv').textContent = fmt(o.vout[j]) + ' V';
+    const vp = o.vp[j]; const vpe = $('vpv');
+    vpe.textContent = fmt(vp) + ' V'; vpe.setAttribute('fill', Math.abs(vp - V0) > 0.165 ? 'var(--hot)' : 'var(--ink)');
+    if (o.cap) { setFlow('fU', o.qU[j], o.iu[j]); setFlow('fD', o.qD[j], o.idn[j]); setFlow('fC', o.qC[j], o.ic[j]); }
+    else setFlow('fU', o.qD[j], o.idn[j]);
+    setFlow('fP', o.qP[j], o.ip[j]); setFlow('fL', o.qL[j], o.ip[j] - o.inn[j]); setFlow('fLg', o.qL[j], o.ip[j] - o.inn[j]); setFlow('fN', o.qN[j], o.inn[j]);
+    const [tag, txt] = phaseText(o); $('ptag').textContent = tag; $('ptxt').textContent = txt;
+    $('time').value = t.toFixed(2); $('tval').textContent = fmt(t, 1) + ' ns';
+  }
+
+  // ---------- osciloskop ----------
+  const cv = $('scope'), cx = cv.getContext('2d');
+  function sizeCanvas() { const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  const CH = [
+    { name: 'vhod [V]', lo: -0.3, hi: 3.6, h: 0.15, ticks: [0, 3.3] },
+    { name: 'izhod [V]', lo: -0.3, hi: 3.6, h: 0.17, ticks: [0, 3.3] },
+    { name: 'VDD na čipu [V]', lo: 2.6, hi: 3.95, h: 0.36, ticks: [2.8, 3.3, 3.8] },
+    { name: 'tok [mA]', lo: -60, hi: 170, h: 0.32, ticks: [0, 50, 100, 150] }
+  ];
+  function drawScope() {
+    const W = cv.clientWidth, H = cv.clientHeight, padL = 54, padR = 10, padT = 8, padB = 22;
+    cx.clearRect(0, 0, W, H);
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const X = tt => padL + tt / 60 * pw;
+    let y0 = padT;
+    cx.font = '11px "JetBrains Mono", monospace';
+    // časovna mreža
+    cx.strokeStyle = '#1d2a25'; cx.lineWidth = 1;
+    for (let s = 0; s <= 60; s += 5) { cx.beginPath(); cx.moveTo(X(s), padT); cx.lineTo(X(s), padT + ph); cx.stroke(); }
+    cx.fillStyle = '#7d8e86'; cx.textAlign = 'center';
+    for (let s = 0; s <= 60; s += 10) cx.fillText(s + ' ns', X(s), H - 6);
+    const o = cur;
+    CH.forEach((c, ci) => {
+      const hh = c.h * ph, Y = v => y0 + hh - (v - c.lo) / (c.hi - c.lo) * hh;
+      cx.strokeStyle = '#2b3b35'; cx.beginPath(); cx.moveTo(padL, y0 + hh); cx.lineTo(padL + pw, y0 + hh); cx.stroke();
+      cx.fillStyle = '#7d8e86'; cx.textAlign = 'right';
+      c.ticks.forEach(v => { cx.fillText(String(v).replace('.', ','), padL - 6, Y(v) + 4); cx.strokeStyle = '#1d2a25'; cx.beginPath(); cx.moveTo(padL, Y(v)); cx.lineTo(padL + pw, Y(v)); cx.stroke(); });
+      cx.textAlign = 'left'; cx.fillStyle = '#b9c8c1'; cx.fillText(c.name, padL + 6, y0 + 12);
+      const line = (arr, col, w = 1.8, sc = 1, dash) => {
+        cx.strokeStyle = col; cx.lineWidth = w; cx.setLineDash(dash || []); cx.beginPath();
+        for (let j = 0; j <= NS; j += 2) { const xx = padL + j / NS * pw, yy = Y(arr[j] * sc); j ? cx.lineTo(xx, yy) : cx.moveTo(xx, yy); }
+        cx.stroke(); cx.setLineDash([]);
+      };
+      cx.save(); cx.beginPath(); cx.rect(padL, y0, pw, hh); cx.clip();
+      if (ci === 0) line(o.vin, '#9fb0a8');
+      if (ci === 1) line(o.vout, '#7cc4ff');
+      if (ci === 2) {
+        cx.fillStyle = 'rgba(255,107,90,0.10)'; cx.fillRect(padL, Y(V0 * 0.95), pw, Y(c.lo) - Y(V0 * 0.95));
+        cx.fillStyle = '#c98b80'; cx.fillText('pod −5 %', padL + pw - 70, Y(V0 * 0.95) + 14);
+        cx.strokeStyle = '#4a5f57'; cx.setLineDash([4, 4]); cx.beginPath(); cx.moveTo(padL, Y(V0)); cx.lineTo(padL + pw, Y(V0)); cx.stroke(); cx.setLineDash([]);
+        if (o.cap) line(ref.vp, 'rgba(255,179,71,0.4)', 1.5, 1, [5, 4]);
+        line(o.vp, '#ffb347', 2.2);
+      }
+      if (ci === 3) {
+        if (o.cap) { line(o.iu, '#c9a6ff', 1.6, 1000); line(o.ic, '#3fd0c9', 1.8, 1000); }
+        line(o.idn, '#ff6b5a', 2, 1000);
+      }
+      cx.restore();
+      y0 += hh + 4;
+    });
+    // kazalec časa
+    cx.strokeStyle = '#ffffff'; cx.globalAlpha = 0.55; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(X(t), padT); cx.lineTo(X(t), padT + ph); cx.stroke(); cx.globalAlpha = 1;
+  }
+
+  // ---------- meritve in krivulja padca ----------
+  function drawMeas() {
+    const o = cur;
+    $('mMin').textContent = fmt(o.min) + ' V';
+    $('mDv').textContent = '−' + fmt(V0 - o.min) + ' V';
+    $('mI').textContent = Math.round(o.imax * 1000) + ' mA';
+    $('mIu').textContent = Math.round((o.cap ? o.iumax : o.imax) * 1000) + ' mA';
+    $('mL').textContent = o.cap ? `≈ ${fmt(0.4 + o.d, 1)} nH` : '≈ 25 nH (regulator)';
+    const sw = $('sw'), x = d => 34 + d / 20 * 232, maxDv = 0.6, y = dv => 128 - dv / maxDv * 112;
+    let g = `<line x1="34" y1="128" x2="266" y2="128" stroke="var(--line)"/>`;
+    [0, 0.2, 0.4, 0.6].forEach(v => g += `<line x1="34" y1="${y(v)}" x2="266" y2="${y(v)}" stroke="var(--line)" stroke-dasharray="2 3"/><text class="sm" x="28" y="${y(v) + 4}" text-anchor="end">${fmt(v, 1)}</text>`);
+    [0, 5, 10, 15, 20].forEach(d => g += `<text class="sm" x="${x(d)}" y="144" text-anchor="middle">${d}</text>`);
+    g += `<text class="sm" x="266" y="12" text-anchor="end">ΔV [V] · oddaljenost [mm]</text>`;
+    const rdv = V0 - ref.min;
+    g += `<line x1="34" y1="${y(rdv)}" x2="266" y2="${y(rdv)}" stroke="var(--hot)" stroke-dasharray="5 4"/>`;
+    g += `<polyline fill="none" stroke="var(--cap)" stroke-width="2" points="${sweep.map(s => x(s.d) + ',' + y(V0 - s.min).toFixed(1)).join(' ')}"/>`;
+    sweep.forEach(s => g += `<circle cx="${x(s.d)}" cy="${y(V0 - s.min).toFixed(1)}" r="2.2" fill="var(--cap)"/>`);
+    if (o.cap) g += `<circle cx="${x(o.d)}" cy="${y(V0 - o.min).toFixed(1)}" r="6" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+    sw.innerHTML = g;
+  }
+
+  // ---------- krmilniki ----------
+  function setMode(cap, d) {
+    capOn = cap; dist = d; cur = cap ? sweep[d] : ref;
+    $('dist').disabled = !cap; $('dist').value = d; $('dval').textContent = cap ? d + ' mm' : '—';
+    $('pNone').setAttribute('aria-pressed', !cap); $('pFar').setAttribute('aria-pressed', cap && d === 20); $('pNear').setAttribute('aria-pressed', cap && d === 0);
+    layout(); drawMeas(); render();
+  }
+  $('pNone').onclick = () => setMode(false, dist);
+  $('pFar').onclick = () => setMode(true, 20);
+  $('pNear').onclick = () => setMode(true, 0);
+  $('dist').oninput = e => setMode(true, +e.target.value);
+  $('time').oninput = e => { t = +e.target.value; render(); };
+  $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Ustavi' : 'Predvajaj'; last = null; };
+  $('play').textContent = playing ? 'Ustavi' : 'Predvajaj';
+
+  function render() { drawSchem(); drawScope(); }
+  function frame(ts) {
+    if (playing) {
+      if (last !== null) { t += (ts - last) / 1000 * +$('speed').value; if (t > 60) t = 0; }
+      last = ts; render();
+    }
+    requestAnimationFrame(frame);
+  }
+  addEventListener('resize', () => { sizeCanvas(); drawScope(); });
+  sizeCanvas(); setMode(false, 0); requestAnimationFrame(frame);
+  document.fonts && document.fonts.ready.then(() => drawScope());
+})();
+</script>
+
+</body></html>

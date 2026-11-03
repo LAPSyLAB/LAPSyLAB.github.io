@@ -1,0 +1,371 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>DRAM in SRAM celica</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: control bar, two schematic panels side by side (stacked on phones), comparison table below */
+:root{
+  --bg:#EEF1F3; --panel:#F8FAFB; --ink:#16202B; --muted:#5B6875; --line:#C9D1D8;
+  --lo:#9AA6B1; --hi:#1F6FD1; --wl:#D9600F; --warn:#B42318; --ok:#1B7F4B;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10161C; --panel:#172029; --ink:#E4EAF0; --muted:#93A1AE; --line:#2B3743;
+  --lo:#4F5E6B; --hi:#5AA2FF; --wl:#F28C3B; --warn:#F0645A; --ok:#4CC38A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10161C; --panel:#172029; --ink:#E4EAF0; --muted:#93A1AE; --line:#2B3743;
+  --lo:#4F5E6B; --hi:#5AA2FF; --wl:#F28C3B; --warn:#F0645A; --ok:#4CC38A; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:24px 40px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:20px}
+h1{font-size:1.7rem;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.sub{margin:4px 0 0;color:var(--muted);max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:600 .95rem var(--sans);padding:8px 14px;border-radius:6px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--hi)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sep{width:1px;height:28px;background:var(--line);margin:0 4px}
+label.chk{display:flex;gap:6px;align-items:center;font-size:.92rem;color:var(--muted)}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:820px){.panels{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.panel h2{margin:0;font-size:1.15rem;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.panel h2 span{font:400 .85rem var(--mono);color:var(--muted)}
+svg{width:100%;height:auto;display:block}
+.w{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.t{fill:var(--ink);font:600 13px var(--mono)}
+.tm{fill:var(--muted);font:400 11.5px var(--mono)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:400 .85rem var(--mono);padding:3px 8px;border-radius:4px;border:1px solid var(--line);font-variant-numeric:tabular-nums}
+.chip b{font-weight:600}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.chip.ok{border-color:var(--ok);color:var(--ok)}
+.phase{min-height:3em;margin:0;font-size:.95rem;border-left:3px solid var(--wl);padding-left:10px}
+table{border-collapse:collapse;width:100%;font-size:.93rem;min-width:620px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.05em}
+td:first-child{color:var(--muted);white-space:nowrap}
+.tbl{overflow-x:auto}
+.note{color:var(--muted);font-size:.88rem;margin:0;max-width:90ch}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>DRAM in SRAM: ena celica vsake vrste</h1>
+    <p class="sub">Obe celici izvajata isti ukaz hkrati. DRAM hrani bit kot naboj na kondenzatorju, ki počasi odteka; SRAM ga hrani v zapahu iz dveh negatorjev, dokler je vklopljeno napajanje. V_DD&nbsp;=&nbsp;1&nbsp;V (poenostavljeno), čas je raztegnjen.</p>
+  </header>
+
+  <div class="bar" role="toolbar" aria-label="Ukazi">
+    <button id="bW1" class="primary">Zapiši 1</button>
+    <button id="bW0">Zapiši 0</button>
+    <button id="bR">Beri</button>
+    <button id="bF">Osveži DRAM</button>
+    <span class="sep"></span>
+    <label class="chk"><input type="checkbox" id="auto"> samodejno osveževanje (vsake 4 s)</label>
+    <span class="sep"></span>
+    <button id="bP">Izklopi napajanje</button>
+  </div>
+
+  <div class="panels">
+    <section class="panel" aria-label="DRAM celica">
+      <h2>DRAM <span>1 tranzistor + 1 kondenzator (1T1C)</span></h2>
+      <svg viewBox="0 0 420 350" role="img" aria-label="Shema celice DRAM: besedna linija, bitna linija, dostopni tranzistor, kondenzator celice, kapacitivnost bitne linije in ojačevalnik">
+        <!-- word line -->
+        <line id="d_wl" class="w" x1="30" y1="50" x2="300" y2="50"/>
+        <text class="t" x="304" y="54">WL</text>
+        <line id="d_gate" class="w" x1="160" y1="50" x2="160" y2="126"/>
+        <!-- bit line -->
+        <line id="d_bl" class="w" x1="70" y1="28" x2="70" y2="292"/>
+        <text class="t" x="52" y="22">BL</text>
+        <path id="d_blh" class="w" d="M70 150H135V138M185 138V150H250"/>
+        <!-- access NMOS -->
+        <line x1="133" y1="128" x2="187" y2="128" stroke="var(--ink)" stroke-width="3"/>
+        <line id="d_ch" x1="135" y1="138" x2="185" y2="138" stroke-width="5"/>
+        <text class="tm" x="196" y="128">NMOS</text>
+        <!-- cell node + capacitor -->
+        <line id="d_node" class="w" x1="250" y1="150" x2="250" y2="190"/>
+        <line x1="222" y1="190" x2="278" y2="190" stroke="var(--ink)" stroke-width="3"/>
+        <line x1="222" y1="204" x2="278" y2="204" stroke="var(--ink)" stroke-width="3"/>
+        <g id="d_q"></g>
+        <path class="w" stroke="var(--ink)" d="M250 204V238M232 238H268M238 245H262M245 252H255"/>
+        <text class="t" x="284" y="201">C_s</text>
+        <!-- leakage hint -->
+        <path id="d_leak" d="M268 214 q8 8 0 16" fill="none" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="3 3"/>
+        <text class="tm" x="274" y="232" fill="var(--warn)" style="fill:var(--warn)">puščanje</text>
+        <!-- bit-line capacitance -->
+        <path class="w" stroke="var(--ink)" d="M70 222H110V244M95 244H125M95 254H125M110 254V268M98 268H122M102 274H118" stroke-dasharray="0" opacity=".75"/>
+        <text class="tm" x="130" y="246">C_BL</text><text class="tm" x="130" y="260">= 4·C_s</text>
+        <!-- precharge tag -->
+        <rect id="d_pre" x="78" y="66" width="70" height="20" rx="4" fill="var(--panel)" stroke="var(--line)"/>
+        <text id="d_pret" class="tm" x="84" y="80">PRE V_DD/2</text>
+        <!-- gauges -->
+        <g id="g_dvc"></g>
+        <g id="g_dbl"></g>
+        <!-- sense amp -->
+        <rect id="d_sa" x="30" y="292" width="150" height="34" rx="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+        <text class="t" x="40" y="314">SA  ref V_DD/2</text>
+        <line class="w" x1="180" y1="309" x2="214" y2="309" stroke="var(--ink)"/>
+        <text id="d_out" class="t" x="220" y="314">izhod: ?</text>
+      </svg>
+      <div class="chips" id="d_chips"></div>
+      <p class="phase" id="d_phase">Mirovanje. Celica hrani 1; naboj počasi odteka skozi puščanje.</p>
+    </section>
+
+    <section class="panel" aria-label="SRAM celica">
+      <h2>SRAM <span>6 tranzistorjev (6T)</span></h2>
+      <svg viewBox="0 0 420 350" role="img" aria-label="Shema celice SRAM: dva navzkrižno vezana negatorja, dva dostopna tranzistorja, bitni liniji BL in negirana BL ter ojačevalnik">
+        <line id="s_wl" class="w" x1="30" y1="50" x2="390" y2="50"/>
+        <text class="t" x="4" y="54">WL</text>
+        <line id="s_g1" class="w" x1="100" y1="50" x2="100" y2="126"/>
+        <line id="s_g2" class="w" x1="320" y1="50" x2="320" y2="126"/>
+        <line id="s_bl" class="w" x1="50" y1="28" x2="50" y2="292"/>
+        <line id="s_blb" class="w" x1="370" y1="28" x2="370" y2="292"/>
+        <text class="t" x="34" y="22">BL</text>
+        <text class="t" x="356" y="22"><tspan text-decoration="overline">BL</tspan></text>
+        <path id="s_blh" class="w" d="M50 150H80V138"/>
+        <path id="s_blbh" class="w" d="M370 150H340V138"/>
+        <!-- access transistors -->
+        <line x1="78" y1="128" x2="122" y2="128" stroke="var(--ink)" stroke-width="3"/>
+        <line id="s_ch1" x1="80" y1="138" x2="120" y2="138" stroke-width="5"/>
+        <line x1="298" y1="128" x2="342" y2="128" stroke="var(--ink)" stroke-width="3"/>
+        <line id="s_ch2" x1="300" y1="138" x2="340" y2="138" stroke-width="5"/>
+        <!-- Q net -->
+        <path id="s_qn" class="w" d="M120 138V150H150M150 120V190M150 120H180M188 190H150"/>
+        <!-- Qbar net -->
+        <path id="s_qbn" class="w" d="M300 138V150H270M270 120V190M232 120H270M240 190H270"/>
+        <!-- inverters -->
+        <path d="M180 104V136L222 120Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="227" cy="120" r="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/>
+        <path d="M240 174V206L198 190Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="193" cy="190" r="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2.5"/>
+        <circle cx="150" cy="150" r="4.5" fill="var(--ink)"/>
+        <circle cx="270" cy="150" r="4.5" fill="var(--ink)"/>
+        <text class="t" x="128" y="176">Q</text>
+        <text class="t" x="280" y="176"><tspan text-decoration="overline">Q</tspan></text>
+        <text id="s_qv" x="150" y="232" text-anchor="middle" style="font:700 26px var(--mono)">1</text>
+        <text id="s_qbv" x="270" y="232" text-anchor="middle" style="font:700 26px var(--mono)">0</text>
+        <text id="s_pw" class="tm" x="250" y="74" text-anchor="start">negatorja napaja V_DD</text>
+        <!-- precharge tag -->
+        <rect id="s_pre" x="130" y="60" width="60" height="20" rx="4" fill="var(--panel)" stroke="var(--line)"/>
+        <text id="s_pret" class="tm" x="136" y="74">PRE V_DD</text>
+        <g id="g_sbl"></g>
+        <g id="g_sblb"></g>
+        <rect id="s_sa" x="30" y="292" width="360" height="34" rx="5" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+        <text class="t" x="40" y="314">SA  primerja BL in <tspan text-decoration="overline">BL</tspan></text>
+        <text id="s_out" class="t" x="380" y="314" text-anchor="end">izhod: ?</text>
+      </svg>
+      <div class="chips" id="s_chips"></div>
+      <p class="phase" id="s_phase">Mirovanje. Zapah hrani 1 (Q = 1, <span style="text-decoration:overline">Q</span> = 0), dokler je vklopljeno napajanje.</p>
+    </section>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>DRAM</th><th>SRAM</th></tr></thead>
+      <tbody>
+        <tr><td>Celica</td><td>1 tranzistor + 1 kondenzator</td><td>6 tranzistorjev: 2 dostopna + 2 negatorja (po 2)</td></tr>
+        <tr><td>Bit je shranjen kot</td><td>naboj na C_s</td><td>stanje zapaha (Q, <span style="text-decoration:overline">Q</span>)</td></tr>
+        <tr><td>Bitni liniji</td><td>ena (BL), predpolnjena na V_DD/2</td><td>dve (BL, <span style="text-decoration:overline">BL</span>), predpolnjeni na V_DD</td></tr>
+        <tr><td>Branje</td><td>destruktivno: delitev naboja, nato ponoven zapis</td><td>nedestruktivno</td></tr>
+        <tr><td>Osveževanje</td><td>potrebno (DDR: vsaka vrstica v 64 ms)</td><td>ni potrebno</td></tr>
+        <tr><td>Izklop napajanja</td><td>podatek izgubljen</td><td>podatek izgubljen</td></tr>
+        <tr><td>Površina na bit</td><td>majhna, velika gostota, nizka cena</td><td>večja, manjša gostota, višja cena</td></tr>
+        <tr><td>Dostop</td><td>počasnejši</td><td>hitrejši</td></tr>
+        <tr><td>Uporaba</td><td>glavni pomnilnik</td><td>predpomnilnik, registri, notranji RAM mikrokrmilnika</td></tr>
+        <tr><td>STM32H750B-DK</td><td>zunanji SDRAM prek FMC</td><td>notranji SRAM: DTCM, AXI SRAM, SRAM1–3</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Poenostavitve: v animaciji je C_BL = 4·C_s, zato se BL pri branju premakne za ±0,1 V; v realnem DRAM je razmerje večje in signal manjši. Besedna linija je dvignjena nad V_DD, zato dostopni tranzistor zapiše polni V_DD (brez padca za V_t). Časovna konstanta puščanja je v animaciji 10 s, realni DRAM vrstico osveži vsaj vsakih 64 ms.</p>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const TAU_LEAK = 10, CR = 4;               // leak time constant [s], C_BL / C_s
+  const D = {vc:1, vbl:0.5, wl:0, pre:0, drive:null, sa:0, saT:0, stored:1, out:null, lost:false};
+  const S = {q:1, bl:1, blb:1, wl:0, pre:0, drive:null, sa:0, saT:0, out:null};
+  let power = 1, busy = false, lastAuto = 0;
+
+  const mix = v => `color-mix(in oklab, var(--hi) ${Math.round(Math.max(0,Math.min(1,v))*100)}%, var(--lo))`;
+  const fmt = v => v.toFixed(2).replace('.', ',');
+  const approach = (x, target, k, dt) => x + (target - x) * (1 - Math.exp(-k * dt));
+
+  // vertical gauge: label, value 0..1, optional threshold
+  function gauge(g, x, y, h, label, v, thr) {
+    const fill = Math.max(0, Math.min(1, v)) * h;
+    g.innerHTML =
+      `<rect x="${x}" y="${y}" width="22" height="${h}" rx="3" fill="var(--bg)" stroke="var(--line)"/>` +
+      `<rect x="${x}" y="${y + h - fill}" width="22" height="${fill}" rx="3" fill="var(--hi)" opacity=".85"/>` +
+      (thr != null ? `<line x1="${x - 4}" y1="${y + h * (1 - thr)}" x2="${x + 26}" y2="${y + h * (1 - thr)}" stroke="var(--wl)" stroke-width="1.5" stroke-dasharray="4 3"/>` : '') +
+      `<text class="tm" x="${x + 11}" y="${y - 6}" text-anchor="middle">${label}</text>` +
+      `<text class="tm" x="${x + 11}" y="${y + h + 14}" text-anchor="middle">${fmt(v)} V</text>`;
+  }
+
+  function step(dt) {
+    // ---- DRAM physics
+    if (!power) { D.vc = approach(D.vc, 0, 2, dt); D.vbl = approach(D.vbl, 0, 3, dt); }
+    else {
+      D.vc = approach(D.vc, 0, 1 / TAU_LEAK, dt);                 // leakage to ground
+      if (D.pre) D.vbl = approach(D.vbl, 0.5, 8, dt);
+      if (D.drive !== null) D.vbl = approach(D.vbl, D.drive, 8, dt);
+      if (D.sa) D.vbl = approach(D.vbl, D.saT, 6, dt);
+      if (D.wl) {
+        if (D.pre || D.drive !== null || D.sa) D.vc = approach(D.vc, D.vbl, 6, dt);
+        else {                                                    // charge sharing, charge conserved
+          const d = (D.vc - D.vbl) * (1 - Math.exp(-6 * dt));
+          D.vc -= d * CR / (1 + CR); D.vbl += d / (1 + CR);
+        }
+      }
+    }
+    // ---- SRAM physics
+    if (!power) { S.q = approach(S.q, 0.5, 2.5, dt); S.bl = approach(S.bl, 0, 3, dt); S.blb = approach(S.blb, 0, 3, dt); }
+    else {
+      if (S.wl && S.drive !== null) S.q = approach(S.q, S.drive, 5, dt);   // write overpowers the latch
+      else S.q = approach(S.q, S.q >= 0.5 ? 1 : 0, 10, dt);              // latch regenerates
+      if (S.pre) { S.bl = approach(S.bl, 1, 8, dt); S.blb = approach(S.blb, 1, 8, dt); }
+      if (S.drive !== null) { S.bl = approach(S.bl, S.drive, 8, dt); S.blb = approach(S.blb, 1 - S.drive, 8, dt); }
+      if (S.wl && S.drive === null && !S.pre && !S.sa) {                 // the side holding 0 discharges its bit line
+        if (S.q >= 0.5) S.blb = Math.max(0.8, S.blb - 0.16 * dt); else S.bl = Math.max(0.8, S.bl - 0.16 * dt);
+      }
+      if (S.sa) { S.bl = approach(S.bl, S.saT, 6, dt); S.blb = approach(S.blb, 1 - S.saT, 6, dt); }
+    }
+  }
+
+  function render() {
+    const wlc = on => on ? 'var(--wl)' : 'var(--lo)';
+    // DRAM
+    $('d_wl').style.stroke = wlc(D.wl); $('d_gate').style.stroke = wlc(D.wl);
+    $('d_ch').style.stroke = D.wl ? 'var(--wl)' : 'var(--line)';
+    $('d_bl').style.stroke = mix(D.vbl); $('d_blh').style.stroke = mix(D.vbl);
+    $('d_node').style.stroke = mix(D.vc);
+    const n = Math.round(D.vc * 8);
+    let qs = ''; for (let i = 0; i < n; i++) qs += `<text x="${226 + i * 6.6}" y="186" style="fill:var(--hi);font:700 11px var(--mono)">+</text>`;
+    $('d_q').innerHTML = qs;
+    $('d_pre').style.stroke = D.pre ? 'var(--wl)' : 'var(--line)';
+    $('d_pret').style.fill = D.pre ? 'var(--wl)' : 'var(--muted)';
+    $('d_sa').style.stroke = D.sa ? 'var(--wl)' : 'var(--ink)';
+    $('d_out').textContent = 'izhod: ' + (D.out === null ? '?' : D.out);
+    gauge($('g_dvc'), 344, 110, 120, 'V_C', D.vc, 0.5);
+    gauge($('g_dbl'), 194, 196, 76, 'V_BL', D.vbl, 0.5);
+    let chips = `<span class="chip">zapisano: <b>${D.stored === null ? '–' : D.stored}</b></span>`;
+    if (power && D.stored === 1 && D.vc > 0.5 && !D.wl) {
+      const t = TAU_LEAK * Math.log(D.vc / 0.5);
+      chips += `<span class="chip">do izgube enice: <b>${t.toFixed(1).replace('.', ',')} s</b></span>`;
+    }
+    if (D.lost) chips += `<span class="chip warn">podatek izgubljen</span>`;
+    $('d_chips').innerHTML = chips;
+    // SRAM
+    $('s_wl').style.stroke = wlc(S.wl); $('s_g1').style.stroke = wlc(S.wl); $('s_g2').style.stroke = wlc(S.wl);
+    $('s_ch1').style.stroke = S.wl ? 'var(--wl)' : 'var(--line)'; $('s_ch2').style.stroke = $('s_ch1').style.stroke;
+    $('s_bl').style.stroke = mix(S.bl); $('s_blh').style.stroke = mix(S.bl);
+    $('s_blb').style.stroke = mix(S.blb); $('s_blbh').style.stroke = mix(S.blb);
+    $('s_qn').style.stroke = mix(S.q); $('s_qbn').style.stroke = mix(1 - S.q);
+    const qd = v => Math.abs(v - 0.5) < 0.3 ? '?' : (v > 0.5 ? '1' : '0');
+    $('s_qv').textContent = qd(S.q); $('s_qbv').textContent = qd(1 - S.q);
+    $('s_qv').style.fill = mix(S.q); $('s_qbv').style.fill = mix(1 - S.q);
+    $('s_pw').textContent = power ? 'negatorja napaja V_DD' : 'napajanje izklopljeno';
+    $('s_pw').style.fill = power ? 'var(--muted)' : 'var(--warn)';
+    $('s_pre').style.stroke = S.pre ? 'var(--wl)' : 'var(--line)';
+    $('s_pret').style.fill = S.pre ? 'var(--wl)' : 'var(--muted)';
+    $('s_sa').style.stroke = S.sa ? 'var(--wl)' : 'var(--ink)';
+    $('s_out').textContent = 'izhod: ' + (S.out === null ? '?' : S.out);
+    gauge($('g_sbl'), 168, 244, 30, 'BL', S.bl);
+    gauge($('g_sblb'), 230, 244, 30, '<tspan text-decoration="overline">BL</tspan>', S.blb);
+    $('s_chips').innerHTML = `<span class="chip">V_Q = <b>${fmt(S.q)} V</b></span><span class="chip">BL − <span style="text-decoration:overline">BL</span> = <b>${fmt(S.bl - S.blb)} V</b></span>`;
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    step(dt); render();
+    if ($('auto').checked && power && !busy && now - lastAuto > 4000) { lastAuto = now; refresh(); }
+    requestAnimationFrame(frame);
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const ob = t => t.replace(/BL̄/g, '<span style="text-decoration:overline">BL</span>').replace(/Q̄/g, '<span style="text-decoration:overline">Q</span>');
+  const say = (d, s) => { if (d !== null) $('d_phase').innerHTML = ob(d); if (s !== null) $('s_phase').innerHTML = ob(s); };
+  function lock(b) { busy = b; ['bW1','bW0','bR','bF','bP'].forEach(id => $(id).disabled = b || (!power && id !== 'bP')); }
+
+  async function write(bit) {
+    lock(true); D.out = S.out = null;
+    D.drive = bit; S.drive = bit;
+    say(`Gonilnik postavi BL na ${bit ? 'V_DD' : '0'}.`, `Gonilnik postavi BL = ${bit}, BL̄ = ${1 - bit}.`);
+    await sleep(700);
+    D.wl = 1; S.wl = 1;
+    say(`WL = 1: tranzistor prevaja, C_s se ${bit ? 'polni' : 'prazni'} prek BL.`, 'WL = 1: bitni liniji premagata zapah, ki se preklopi.');
+    await sleep(1100);
+    D.wl = 0; S.wl = 0;
+    say('WL = 0: tranzistor zapre, naboj ostane ujet v C_s.', 'WL = 0: zapah sam drži novo stanje.');
+    await sleep(600);
+    D.drive = null; S.drive = null; D.pre = 1; S.pre = 1;
+    say('Predpolnjenje BL na V_DD/2 za naslednji dostop.', 'Predpolnjenje BL in BL̄ na V_DD.');
+    await sleep(600);
+    D.pre = 0; S.pre = 0; D.stored = bit; D.lost = false;
+    say(`Zapisano ${bit}. ${bit ? 'Naboj odteka; brez osveževanja se enica izgubi.' : 'Prazen kondenzator nima česa izgubiti.'}`, `Zapisano ${bit}. Stanje se ohranja brez osveževanja.`);
+    lock(false);
+  }
+
+  async function read(dramOnly) {
+    lock(true); D.out = null; if (!dramOnly) S.out = null;
+    D.pre = 1; if (!dramOnly) S.pre = 1;
+    say('PRE: BL se nastavi na V_DD/2.', dramOnly ? 'SRAM ne potrebuje osveževanja.' : 'PRE: BL in BL̄ se nastavita na V_DD.');
+    await sleep(700);
+    D.pre = 0; D.wl = 1; if (!dramOnly) { S.pre = 0; S.wl = 1; }
+    say('WL = 1: delitev naboja med C_s in C_BL. BL se premakne za ±ΔV, celica izgubi svojo napetost.', dramOnly ? null : 'WL = 1: stran, ki hrani 0, počasi prazni svojo bitno linijo. Zapah se ne spremeni.');
+    await sleep(1400);
+    D.saT = D.vbl > 0.5 ? 1 : 0; D.sa = 1; D.out = D.saT;
+    if (!dramOnly) { S.saT = S.bl > S.blb ? 1 : 0; S.sa = 1; S.out = S.saT; }
+    say(`SA: BL ${D.saT ? '>' : '<'} V_DD/2, ojačevalnik potegne BL na ${D.saT ? 'V_DD' : '0'} in celico zapiše nazaj.`, dramOnly ? null : `SA zazna BL ${S.saT ? '>' : '<'} BL̄ in odloči: ${S.saT}.`);
+    await sleep(1100);
+    D.wl = 0; D.sa = 0; if (!dramOnly) { S.wl = 0; S.sa = 0; }
+    await sleep(300);
+    D.pre = 1; if (!dramOnly) S.pre = 1;
+    await sleep(500);
+    D.pre = 0; if (!dramOnly) S.pre = 0;
+    const lostNow = D.stored !== null && D.saT !== D.stored;
+    if (lostNow) D.lost = true;
+    say(lostNow ? `Prebrano ${D.saT}, zapisano je bilo ${D.stored}: naboj je prej padel pod V_DD/2, podatek je izgubljen.`
+                : `Prebrano ${D.saT}. Branje je celico izpraznilo, ojačevalnik jo je zapisal nazaj (to je osvežitev).`,
+        dramOnly ? null : `Prebrano ${S.saT}. Branje je nedestruktivno, zapah hrani enako stanje.`);
+    D.stored = D.saT;
+    lock(false);
+  }
+  const refresh = () => read(true);
+
+  async function togglePower() {
+    if (power) {
+      power = 0; D.wl = S.wl = 0; D.pre = S.pre = 0; D.out = S.out = null;
+      $('bP').textContent = 'Vklopi napajanje';
+      say('Napajanje izklopljeno: kondenzator se izprazni.', 'Napajanje izklopljeno: negatorja ne delujeta, stanje Q in Q̄ ni več določeno.');
+      lock(false);
+    } else {
+      power = 1; $('bP').textContent = 'Izklopi napajanje';
+      const r = Math.random() < 0.5 ? 0 : 1;
+      S.q = r ? 0.55 : 0.45; S.bl = S.blb = 1; D.vbl = 0.5;
+      if (D.stored === 1) D.lost = true;
+      D.stored = null;
+      say('Napajanje vklopljeno: kondenzator je prazen, prejšnji podatek je izgubljen.', `Napajanje vklopljeno: zapah se ustali v naključnem stanju (${r}); prejšnji podatek je izgubljen.`);
+      lock(false);
+    }
+  }
+
+  $('bW1').onclick = () => write(1);
+  $('bW0').onclick = () => write(0);
+  $('bR').onclick = () => read(false);
+  $('bF').onclick = () => refresh();
+  $('bP').onclick = togglePower;
+  $('auto').onchange = () => { lastAuto = performance.now(); };
+  render();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
