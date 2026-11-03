@@ -120,7 +120,7 @@ svg{display:block;width:100%;min-width:640px;height:auto}
       </div>
     </aside>
   </div>
-  <p class="hint">DRAM: ACT prebere celo vrstico v ojačevalnike (register vrstice), branje celic je destruktivno, ojačevalniki vrstico zapišejo nazaj. READ in WRITE delata samo z besedo v registru vrstice. PRE zapre vrstico in predpolni bitne linije. Takti (ponazoritev): tRCD = 2, CL = 2, tRP = 2, REF = 4; SRAM: 1 takt na dostop. Krmilnik pusti vrstico odprto (politika odprte strani), zato je dostop v isto vrstico hitrejši.</p>
+  <p class="hint" id="modeNote"></p>
 </div>
 
 <script>
@@ -478,15 +478,19 @@ svg{display:block;width:100%;min-width:640px;height:auto}
   $('cWR').onclick = () => run(() => RW(true));
   $('cPRE').onclick = () => run(PRE);
   $('cREF').onclick = () => run(REF);
+  const NOTE_D = 'DRAM: ACT prebere celo vrstico v ojačevalnike (register vrstice), branje celic je destruktivno, ojačevalniki vrstico zapišejo nazaj. READ in WRITE delata samo z besedo v registru vrstice. PRE zapre vrstico in predpolni bitne linije. Takti (ponazoritev): tRCD = 2, CL = 2, tRP = 2, REF = 4. Krmilnik pusti vrstico odprto (politika odprte strani), zato je dostop v isto vrstico hitrejši.';
+  const NOTE_S = 'SRAM: ves naslov se dekodira hkrati, ni registra vrstice in ni ukazov ACT, PRE ali REF. Branje je nedestruktivno: celice vrstice razvijejo majhno razliko na parih BL / BL̄, izbiralnik preda 4 izbrane pare ojačevalnikom. Pri pisanju gonilniki ženejo le 4 izbrane pare, ostale celice vrstice obdržijo vrednost. Vsak dostop traja 1 takt (ponazoritev), neodvisno od prejšnjega dostopa. Osveževanje ni potrebno.';
   function setMode(m) {
     st.mode = m; st.openRow = null; st.ras = st.cas = null; st.wl = null; st.buf = Array(COLS).fill(null);
     st.cycles = st.acc = st.hit = st.miss = st.conf = 0; log.length = 0;
     $('mD').setAttribute('aria-pressed', m === 'DRAM'); $('mS').setAttribute('aria-pressed', m === 'SRAM');
+    $('modeNote').textContent = m === 'DRAM' ? NOTE_D : NOTE_S;
     say(m === 'DRAM' ? 'DRAM: naslov se pošlje v dveh delih (vrstica z ACT, stolpec z READ/WRITE). Celotna vrstica se prebere v register vrstice.' : 'SRAM: naslov se dekodira v celoti, vsak dostop traja enako dolgo, osveževanje ni potrebno.');
     render();
   }
   $('mD').onclick = () => setMode('DRAM');
   $('mS').onclick = () => setMode('SRAM');
+  $('modeNote').textContent = NOTE_D;
   syncSel(); render();
 })();
 </script>
