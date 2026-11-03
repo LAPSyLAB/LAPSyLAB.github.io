@@ -6,19 +6,13 @@
 <style>
 /* Postavitev: shema čez vso širino → napis faze in krmilniki → osciloskop + meritve. Zaslon osciloskopa je namenoma vedno temen. */
 :root{
-  --bg:#f3f4f1; --surface:#ffffff; --ink:#1c2420; --muted:#5f6b65; --line:#d6dbd6;
+  --bg:#ffffff; --surface:#ffffff; --ink:#1c2420; --muted:#1C3D6E; --line:#d6dbd6;
   --wire:#3a4540; --hot:#d9480f; --cap:#0b8a86; --sig:#2b59c3; --chip:#eef1ec;
   --f-display:"Archivo", "Helvetica Neue", Arial, sans-serif;
   --f-body:"Archivo", "Helvetica Neue", Arial, sans-serif;
   --f-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --scr-bg:#0c1411; --scr-grid:#1d2a25; --scr-text:#b9c8c1;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#121614; --surface:#1a201d; --ink:#e4ebe7; --muted:#97a39d; --line:#2c3531;
-  --wire:#aab6b0; --hot:#ff7a3d; --cap:#3fd0c9; --sig:#7ea2ff; --chip:#1f2622; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#121614; --surface:#1a201d; --ink:#e4ebe7; --muted:#97a39d; --line:#2c3531;
-  --wire:#aab6b0; --hot:#ff7a3d; --cap:#3fd0c9; --sig:#7ea2ff; --chip:#1f2622; color-scheme:dark}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
 .wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;display:grid;gap:18px}
 h1{font-family:var(--f-display);font-weight:800;font-size:clamp(1.6rem,3.2vw,2.3rem);letter-spacing:-.01em;margin:0;text-wrap:balance}

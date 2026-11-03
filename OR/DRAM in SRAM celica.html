@@ -6,17 +6,12 @@
 <style>
 /* Layout: control bar, two schematic panels side by side (stacked on phones), comparison table below */
 :root{
-  --bg:#EEF1F3; --panel:#F8FAFB; --ink:#16202B; --muted:#5B6875; --line:#C9D1D8;
+  color-scheme:light;
+  --bg:#FFFFFF; --panel:#FFFFFF; --ink:#16202B; --muted:#1C3D6E; --line:#C9D1D8;
   --lo:#9AA6B1; --hi:#1F6FD1; --wl:#D9600F; --warn:#B42318; --ok:#1B7F4B;
   --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#10161C; --panel:#172029; --ink:#E4EAF0; --muted:#93A1AE; --line:#2B3743;
-  --lo:#4F5E6B; --hi:#5AA2FF; --wl:#F28C3B; --warn:#F0645A; --ok:#4CC38A; color-scheme:dark}}
-:root[data-theme="dark"]{
-  --bg:#10161C; --panel:#172029; --ink:#E4EAF0; --muted:#93A1AE; --line:#2B3743;
-  --lo:#4F5E6B; --hi:#5AA2FF; --wl:#F28C3B; --warn:#F0645A; --ok:#4CC38A; color-scheme:dark}
 body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
 .wrap{max-width:1180px;margin:0 auto;padding-block:24px 40px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
@@ -269,7 +264,8 @@ td:first-child{color:var(--muted);white-space:nowrap}
     $('s_qn').style.stroke = mix(S.q); $('s_qbn').style.stroke = mix(1 - S.q);
     const qd = v => Math.abs(v - 0.5) < 0.3 ? '?' : (v > 0.5 ? '1' : '0');
     $('s_qv').textContent = qd(S.q); $('s_qbv').textContent = qd(1 - S.q);
-    $('s_qv').style.fill = mix(S.q); $('s_qbv').style.fill = mix(1 - S.q);
+    const qc = v => v > 0.5 ? 'var(--hi)' : 'var(--ink)';
+    $('s_qv').style.fill = qc(S.q); $('s_qbv').style.fill = qc(1 - S.q);
     $('s_pw').textContent = power ? 'negatorja napaja V_DD' : 'napajanje izklopljeno';
     $('s_pw').style.fill = power ? 'var(--muted)' : 'var(--warn)';
     $('s_pre').style.stroke = S.pre ? 'var(--wl)' : 'var(--line)';

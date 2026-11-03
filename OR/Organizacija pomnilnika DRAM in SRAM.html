@@ -1,0 +1,494 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Organizacija pomnilnika DRAM in SRAM</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<style>
+/* Layout: header + mode switch, memory block diagram (SVG) on the left, controls/log column on the right; stacks on phones */
+:root{
+  color-scheme:light;
+  --bg:#FFFFFF; --panel:#FFFFFF; --ink:#16202B; --muted:#1C3D6E; --line:#C3CCD4;
+  --lo:#9AA6B1; --hi:#1F6FD1; --hiSoft:#D6E5F8; --row:#D9600F; --col:#7A3FC4; --warn:#B42318; --ok:#1B7F4B;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
+.wrap{max-width:1280px;margin:0 auto;padding-block:22px 36px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:16px}
+h1{font-size:1.65rem;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.sub{margin:2px 0 0;color:var(--muted);max-width:80ch}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+@media (max-width:980px){.main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+.side{display:flex;flex-direction:column;gap:12px}
+.side h3{margin:0 0 6px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+button{font:600 .92rem var(--sans);padding:7px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--hi)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--hi);color:#fff;border-color:var(--hi)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{font:400 .92rem var(--mono);padding:5px 6px;border-radius:5px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+label{font-size:.9rem;color:var(--muted);display:flex;gap:6px;align-items:center}
+.cmd button{font-family:var(--mono);font-size:.85rem;padding:6px 9px}
+.stats{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:.9rem;font-variant-numeric:tabular-nums}
+.stats b{font-family:var(--mono)}
+.narr{margin:0;font-size:.93rem;border-left:3px solid var(--row);padding-left:10px;min-height:4.5em}
+.log{list-style:none;margin:0;padding:0;font:400 .82rem var(--mono);max-height:220px;overflow:auto}
+.log li{padding:3px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+.log li span:last-child{color:var(--muted);white-space:nowrap}
+.log .err{color:var(--warn)}
+.diag{overflow-x:auto}
+svg{display:block;width:100%;min-width:640px;height:auto}
+.sv{font:600 12px var(--mono);fill:var(--ink)}
+.sm{font:400 11px var(--mono);fill:var(--muted)}
+.sl{font:600 11px var(--sans);fill:var(--muted);letter-spacing:.04em}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
+</style>
+
+<div class="wrap">
+  <header class="row" style="justify-content:space-between;align-items:flex-end">
+    <div>
+      <h1>Organizacija pomnilnika</h1>
+      <p class="sub">Polje 8 × 16 celic, beseda = 4 biti. Naslov A[4:0] se razdeli na vrstico A[4:2] in stolpec (besedo) A[1:0]. Klik na celico izbere naslov, klik na bit podatkovnega registra ga spremeni.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Vrsta pomnilnika">
+      <button id="mD" aria-pressed="true">DRAM</button>
+      <button id="mS" aria-pressed="false">SRAM</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="card diag">
+      <svg id="svg" viewBox="0 0 860 625" role="img" aria-label="Blokovna shema pomnilnika: naslovni register, dekoder vrstic, besedne linije, polje celic, bitne linije, ojačevalniki, stolpčni dekoder in podatkovni register"></svg>
+      <div class="legend">
+        <span><i style="background:var(--row)"></i>vrstica / besedna linija</span>
+        <span><i style="background:var(--col)"></i>stolpec / izbrana beseda</span>
+        <span><i style="background:var(--hi)"></i>podatki na bitnih linijah</span>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="card">
+        <h3>Naslov in podatek</h3>
+        <div class="row">
+          <label for="selR">vrstica</label>
+          <select id="selR"></select>
+          <label for="selW">beseda</label>
+          <select id="selW"></select>
+        </div>
+        <p class="hint" id="addrTxt" style="margin-top:6px"></p>
+      </div>
+      <div class="card">
+        <h3>Ukazi</h3>
+        <div class="row">
+          <button id="bRead" class="primary">Beri</button>
+          <button id="bWrite">Piši</button>
+        </div>
+        <div id="dramCmds" style="margin-top:10px">
+          <p class="hint" style="margin-bottom:6px">Posamezni ukazi DRAM:</p>
+          <div class="row cmd">
+            <button id="cACT" title="odpri vrstico">ACT</button>
+            <button id="cRD" title="beri besedo iz odprte vrstice">READ</button>
+            <button id="cWR" title="piši besedo v odprto vrstico">WRITE</button>
+            <button id="cPRE" title="zapri vrstico">PRE</button>
+            <button id="cREF" title="osveži naslednjo vrstico">REF</button>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <label><input type="checkbox" id="leak"> puščanje celic</label>
+            <label><input type="checkbox" id="autoRef"> samodejni REF</label>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Potek</h3>
+        <p class="narr" id="narr">Izberi naslov in pritisni Beri ali Piši.</p>
+      </div>
+      <div class="card">
+        <h3>Statistika <span style="text-transform:none;letter-spacing:0">(takti so ponazoritev)</span></h3>
+        <div class="stats" id="stats"></div>
+      </div>
+      <div class="card">
+        <h3>Dnevnik ukazov</h3>
+        <ul class="log" id="log"></ul>
+      </div>
+    </aside>
+  </div>
+  <p class="hint">DRAM: ACT prebere celo vrstico v ojačevalnike (register vrstice), branje celic je destruktivno, ojačevalniki vrstico zapišejo nazaj. READ in WRITE delata samo z besedo v registru vrstice. PRE zapre vrstico in predpolni bitne linije. Takti (ponazoritev): tRCD = 2, CL = 2, tRP = 2, REF = 4; SRAM: 1 takt na dostop. Krmilnik pusti vrstico odprto (politika odprte strani), zato je dostop v isto vrstico hitrejši.</p>
+</div>
+
+<script>
+(() => {
+  const ROWS = 8, COLS = 16, WB = 4, WORDS = COLS / WB;
+  const T = {RCD: 2, CL: 2, RP: 2, REF: 4, SRAM: 1};
+  const LIMIT = 24;                         // DRAM retention in the animation [s]
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // ---------- state
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const mem = Array.from({length: ROWS}, () => Array.from({length: COLS}, () => rnd() < 0.5 ? 1 : 0));
+  const st = {
+    mode: 'DRAM', row: 5, word: 2, data: [1, 0, 1, 1],
+    openRow: null, buf: Array(COLS).fill(null), ras: null, cas: null,
+    wl: null, shared: null, pre: false, rowHL: false, colHL: false, colSel: null, bus: false, dataHL: false,
+    age: Array(ROWS).fill(0), lost: Array(ROWS).fill(false), refCnt: 0,
+    cycles: 0, hit: 0, miss: 0, conf: 0, acc: 0, busy: false
+  };
+  const log = [];
+
+  // ---------- geometry
+  const X0 = 210, Y0 = 118, CW = 28, CH = 28;
+  const colX = c => X0 + c * 32 + Math.floor(c / WB) * 14;
+  const rowY = r => Y0 + r * 38;
+  const ARR_R = colX(COLS - 1) + CW, ARR_B = rowY(ROWS - 1) + CH;
+  const BUF_Y = 448, MUX_Y = 500, DAT_Y = 578;
+
+  const svg = $('svg');
+  const el = (tag, attrs, parent = svg, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    parent.appendChild(e); return e;
+  };
+
+  // address register
+  el('text', {x: 20, y: 16, class: 'sl'}, svg, 'NASLOVNI REGISTER A[4:0]');
+  const aBits = [];
+  for (let i = 0; i < 5; i++) {
+    const x = 20 + i * 32 + (i >= 3 ? 8 : 0);
+    const r = el('rect', {x, y: 24, width: 28, height: 28, rx: 4, fill: 'var(--panel)', 'stroke-width': 2});
+    const t = el('text', {x: x + 14, y: 43, 'text-anchor': 'middle', class: 'sv'});
+    el('text', {x: x + 14, y: 64, 'text-anchor': 'middle', class: 'sm'}, svg, 'A' + (4 - i));
+    aBits.push({r, t});
+  }
+  // row path: address -> RAS latch -> row decoder
+  const pRow = el('path', {d: 'M66 66V80', fill: 'none', 'stroke-width': 2.5});
+  const rasBox = el('rect', {x: 20, y: 80, width: 90, height: 26, rx: 4, fill: 'var(--panel)', 'stroke-width': 2});
+  const rasT = el('text', {x: 65, y: 98, 'text-anchor': 'middle', class: 'sv'});
+  const pRow2 = el('path', {d: 'M110 93H140V112', fill: 'none', 'stroke-width': 2.5});
+  // row decoder
+  const decBox = el('rect', {x: 120, y: 112, width: 52, height: ARR_B - 112 + 6, rx: 5, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2});
+  el('text', {x: 146, y: 300, 'text-anchor': 'middle', class: 'sl', transform: 'rotate(-90 146 300)'}, svg, 'DEKODER VRSTIC 3 → 8');
+  // column path: address -> CAS latch -> column decoder
+  const pCol = el('path', {d: `M150 66H192V488H65V${MUX_Y}`, fill: 'none', 'stroke-width': 2.5});
+  const casBox = el('rect', {x: 20, y: MUX_Y, width: 90, height: 30, rx: 4, fill: 'var(--panel)', 'stroke-width': 2});
+  const casT = el('text', {x: 65, y: MUX_Y + 20, 'text-anchor': 'middle', class: 'sv'});
+  const cdecBox = el('rect', {x: 120, y: MUX_Y, width: 70, height: 30, rx: 4, fill: 'var(--panel)', stroke: 'var(--ink)', 'stroke-width': 2});
+  el('text', {x: 155, y: MUX_Y + 13, 'text-anchor': 'middle', class: 'sm'}, svg, 'stolpčni');
+  el('text', {x: 155, y: MUX_Y + 25, 'text-anchor': 'middle', class: 'sm'}, svg, 'dekoder');
+  const pCol2 = el('path', {d: `M110 ${MUX_Y + 15}H120`, fill: 'none', 'stroke-width': 2.5});
+  const cdecOut = el('path', {d: `M190 ${MUX_Y + 15}H${colX(0)}`, fill: 'none', 'stroke-width': 2.5});
+
+  // bit lines (drawn first, under the cells)
+  const bls = [];
+  for (let c = 0; c < COLS; c++) {
+    const x = colX(c) + CW / 2;
+    const a = el('line', {x1: x - 5, y1: Y0 - 12, x2: x - 5, y2: BUF_Y, 'stroke-width': 2});
+    const b = el('line', {x1: x + 5, y1: Y0 - 12, x2: x + 5, y2: BUF_Y, 'stroke-width': 2});
+    bls.push({a, b, x});
+  }
+  // word lines, cells, retention bars
+  const wls = [], cells = [], ages = [];
+  for (let r = 0; r < ROWS; r++) {
+    const y = rowY(r) - 5;
+    wls.push(el('line', {x1: 172, y1: y, x2: ARR_R + 6, y2: y, 'stroke-width': 2.5}));
+    el('text', {x: 176, y: y - 3, class: 'sm'}, svg, 'WL' + r);
+    const rowCells = [];
+    for (let c = 0; c < COLS; c++) {
+      const g = el('g', {style: 'cursor:pointer'});
+      const rect = el('rect', {x: colX(c), y: rowY(r), width: CW, height: CH, rx: 3, 'stroke-width': 1.5}, g);
+      const t = el('text', {x: colX(c) + CW / 2, y: rowY(r) + 19, 'text-anchor': 'middle', class: 'sv'}, g);
+      g.addEventListener('click', () => { if (st.busy) return; st.row = r; st.word = Math.floor(c / WB); syncSel(); render(); });
+      rowCells.push({rect, t});
+    }
+    cells.push(rowCells);
+    const bg = el('rect', {x: ARR_R + 18, y: rowY(r) + 9, width: 44, height: 10, rx: 3, fill: 'var(--bg)', stroke: 'var(--line)'});
+    const fg = el('rect', {x: ARR_R + 18, y: rowY(r) + 9, width: 0, height: 10, rx: 3});
+    ages.push({bg, fg});
+  }
+  const ageLbl = el('text', {x: ARR_R + 40, y: Y0 - 10, 'text-anchor': 'middle', class: 'sm'}, svg, 'od osvež.');
+  // word separators label
+  for (let w = 0; w < WORDS; w++)
+    el('text', {x: (colX(w * WB) + colX(w * WB + WB - 1) + CW) / 2, y: Y0 - 18, 'text-anchor': 'middle', class: 'sm'}, svg, 'beseda ' + w);
+
+  // sense amps / row buffer
+  const bufLbl = el('text', {x: 20, y: BUF_Y + 4, class: 'sl'});
+  const bufLblB = el('text', {x: 20, y: BUF_Y + 17, class: 'sl'});
+  const bufLbl2 = el('text', {x: 20, y: BUF_Y + 31, class: 'sm'});
+  const bufs = [];
+  for (let c = 0; c < COLS; c++) {
+    const rect = el('rect', {x: colX(c), y: BUF_Y, width: CW, height: 28, rx: 3, 'stroke-width': 1.5});
+    const t = el('text', {x: colX(c) + CW / 2, y: BUF_Y + 19, 'text-anchor': 'middle', class: 'sv'});
+    bufs.push({rect, t});
+  }
+  // column multiplexer blocks
+  const muxes = [];
+  for (let w = 0; w < WORDS; w++) {
+    const x1 = colX(w * WB), x2 = colX(w * WB + WB - 1) + CW;
+    const lines = el('path', {d: [0,1,2,3].map(i => `M${colX(w*WB+i)+CW/2} ${BUF_Y+28}V${MUX_Y}`).join(''), fill: 'none', 'stroke-width': 2});
+    const rect = el('rect', {x: x1, y: MUX_Y, width: x2 - x1, height: 30, rx: 4, fill: 'var(--panel)', 'stroke-width': 2});
+    el('text', {x: (x1 + x2) / 2, y: MUX_Y + 19, 'text-anchor': 'middle', class: 'sm'}, svg, 'izbira ' + w);
+    const bus = el('path', {d: `M${(x1 + x2) / 2} ${MUX_Y + 30}V552H485V${DAT_Y}`, fill: 'none', 'stroke-width': 4, 'stroke-linejoin': 'round'});
+    muxes.push({rect, lines, bus});
+  }
+  // data register
+  el('text', {x: 20, y: DAT_Y + 14, class: 'sl'}, svg, 'PODATKOVNI REGISTER');
+  el('text', {x: 20, y: DAT_Y + 28, class: 'sm'}, svg, 'D[3:0]  (klik = spremeni bit)');
+  const dats = [];
+  for (let i = 0; i < WB; i++) {
+    const x = 420 + i * 34;
+    const g = el('g', {style: 'cursor:pointer'});
+    const rect = el('rect', {x, y: DAT_Y, width: 30, height: 30, rx: 4, 'stroke-width': 2}, g);
+    const t = el('text', {x: x + 15, y: DAT_Y + 20, 'text-anchor': 'middle', class: 'sv'}, g);
+    g.addEventListener('click', () => { if (st.busy) return; st.data[i] ^= 1; render(); });
+    dats.push({rect, t});
+  }
+  el('text', {x: 560, y: DAT_Y + 20, class: 'sm'}, svg, '↔ podatkovno vodilo');
+
+  // ---------- rendering
+  const C = v => `var(--${v})`;
+  function render() {
+    const dram = st.mode === 'DRAM';
+    const addr = (st.row << 2) | st.word;
+    for (let i = 0; i < 5; i++) {
+      const bit = (addr >> (4 - i)) & 1, isRow = i < 3;
+      aBits[i].t.textContent = bit;
+      const hl = isRow ? st.rowHL : st.colHL;
+      aBits[i].r.setAttribute('stroke', hl ? C(isRow ? 'row' : 'col') : C(isRow ? 'row' : 'col'));
+      aBits[i].r.setAttribute('fill', hl ? `color-mix(in oklab, ${C(isRow ? 'row' : 'col')} 22%, var(--panel))` : 'var(--panel)');
+      aBits[i].r.setAttribute('stroke-opacity', hl ? 1 : .45);
+    }
+    pRow.setAttribute('stroke', st.rowHL ? C('row') : C('line'));
+    pRow2.setAttribute('stroke', st.rowHL ? C('row') : C('line'));
+    pCol.setAttribute('stroke', st.colHL ? C('col') : C('line'));
+    pCol2.setAttribute('stroke', st.colHL ? C('col') : C('line'));
+    cdecOut.setAttribute('stroke', st.colSel !== null ? C('col') : C('line'));
+    rasBox.setAttribute('stroke', st.rowHL ? C('row') : C('line'));
+    casBox.setAttribute('stroke', st.colHL ? C('col') : C('line'));
+    rasT.textContent = dram ? 'RAS: ' + (st.ras === null ? '–' : st.ras) : 'vrstica';
+    casT.textContent = dram ? 'CAS: ' + (st.cas === null ? '–' : st.cas) : 'stolpec';
+    decBox.setAttribute('stroke', st.wl !== null ? C('row') : C('ink'));
+    cdecBox.setAttribute('stroke', st.colSel !== null ? C('col') : C('ink'));
+
+    for (let c = 0; c < COLS; c++) {
+      const {a, b} = bls[c];
+      const active = st.wl !== null;
+      const stroke = st.pre ? C('row') : active ? C('hi') : C('line');
+      a.setAttribute('stroke', stroke); b.setAttribute('stroke', stroke);
+      a.setAttribute('stroke-dasharray', st.pre ? '4 4' : 'none'); b.setAttribute('stroke-dasharray', st.pre ? '4 4' : 'none');
+      b.style.display = dram ? 'none' : '';
+      a.setAttribute('x1', dram ? bls[c].x : bls[c].x - 5); a.setAttribute('x2', dram ? bls[c].x : bls[c].x - 5);
+    }
+    for (let r = 0; r < ROWS; r++) {
+      wls[r].setAttribute('stroke', st.wl === r ? C('row') : C('line'));
+      wls[r].setAttribute('stroke-width', st.wl === r ? 4 : 2.5);
+      for (let c = 0; c < COLS; c++) {
+        const {rect, t} = cells[r][c];
+        const sel = r === st.row && Math.floor(c / WB) === st.word;
+        const shared = st.shared === r;
+        const v = mem[r][c];
+        t.textContent = shared ? '½' : v;
+        t.style.fill = shared ? C('muted') : '';
+        rect.setAttribute('fill', shared ? 'var(--bg)' : v ? 'var(--hiSoft)' : 'var(--panel)');
+        rect.setAttribute('stroke', st.lost[r] ? C('warn') : sel ? C('col') : st.wl === r ? C('row') : C('line'));
+        rect.setAttribute('stroke-width', sel || st.lost[r] ? 2.5 : 1.5);
+      }
+      ages[r].bg.style.display = ages[r].fg.style.display = dram ? '' : 'none';
+      const f = Math.min(1, st.age[r] / LIMIT);
+      ages[r].fg.setAttribute('width', 44 * f);
+      ages[r].fg.setAttribute('fill', f > .8 ? C('warn') : C('lo'));
+    }
+    ageLbl.style.display = dram ? '' : 'none';
+    bufLbl.textContent = dram ? 'OJAČEVALNIKI =' : 'OJAČEVALNIKI /';
+    bufLblB.textContent = dram ? 'REGISTER VRSTICE' : 'PISALNI GONILNIKI';
+    bufLbl2.textContent = dram ? (st.openRow === null ? 'vrstica zaprta' : 'odprta vrstica ' + st.openRow) : 'en par BL / BL̄ na stolpec';
+    for (let c = 0; c < COLS; c++) {
+      const {rect, t} = bufs[c];
+      const inSel = st.colSel !== null && Math.floor(c / WB) === st.colSel;
+      const v = st.buf[c];
+      t.textContent = v === null ? '–' : v;
+      rect.setAttribute('fill', v === 1 ? 'var(--hiSoft)' : 'var(--panel)');
+      rect.setAttribute('stroke', inSel ? C('col') : v !== null ? C('hi') : C('line'));
+      rect.setAttribute('stroke-width', inSel ? 2.5 : 1.5);
+    }
+    for (let w = 0; w < WORDS; w++) {
+      const on = st.colSel === w;
+      muxes[w].rect.setAttribute('stroke', on ? C('col') : C('line'));
+      muxes[w].lines.setAttribute('stroke', on ? C('col') : C('line'));
+      muxes[w].bus.setAttribute('stroke', on && st.bus ? C('col') : 'transparent');
+    }
+    for (let i = 0; i < WB; i++) {
+      dats[i].t.textContent = st.data[i];
+      dats[i].rect.setAttribute('fill', st.data[i] ? 'var(--hiSoft)' : 'var(--panel)');
+      dats[i].rect.setAttribute('stroke', st.dataHL ? C('col') : C('ink'));
+    }
+    // side panel
+    $('addrTxt').innerHTML = `A[4:0] = 0b${addr.toString(2).padStart(5, '0').replace(/^(...)(..)$/, '$1_$2')} → vrstica ${st.row}, beseda ${st.word} (stolpci ${st.word * WB}–${st.word * WB + WB - 1})`;
+    const avg = st.acc ? (st.cycles / st.acc).toFixed(2).replace('.', ',') : '–';
+    $('stats').innerHTML = dram
+      ? `<span>takti skupaj</span><b>${st.cycles}</b><span>dostopi</span><b>${st.acc}</b><span>zadetek vrstice (CL)</span><b>${st.hit}</b><span>vrstica zaprta (tRCD + CL)</span><b>${st.miss}</b><span>konflikt (tRP + tRCD + CL)</span><b>${st.conf}</b><span>povprečno taktov / dostop</span><b>${avg}</b>`
+      : `<span>takti skupaj</span><b>${st.cycles}</b><span>dostopi</span><b>${st.acc}</b><span>povprečno taktov / dostop</span><b>${avg}</b>`;
+    $('log').innerHTML = log.slice(0, 14).map(l => `<li class="${l.err ? 'err' : ''}"><span>${l.t}</span><span>${l.c}</span></li>`).join('');
+    $('dramCmds').style.display = dram ? '' : 'none';
+    const dis = st.busy;
+    ['bRead', 'bWrite', 'cACT', 'cRD', 'cWR', 'cPRE', 'cREF', 'mD', 'mS', 'selR', 'selW'].forEach(id => $(id).disabled = dis);
+  }
+
+  // ---------- helpers
+  const PH = 520;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const say = t => { $('narr').innerHTML = t; };
+  const addLog = (t, c, err) => { log.unshift({t, c: c === '' ? '' : (typeof c === 'number' ? c + ' t' : c), err}); };
+  async function run(fn) { st.busy = true; render(); try { await fn(); } finally { st.busy = false; render(); } }
+  const word = r => mem[r].slice(st.word * WB, st.word * WB + WB);
+
+  // ---------- DRAM commands
+  async function ACT(r, quiet) {
+    if (st.openRow !== null) { addLog('ACT ' + r + ': vrstica ' + st.openRow + ' je odprta, najprej PRE', '', true); say('Napaka: v banki je lahko odprta le ena vrstica. Najprej PRE.'); return false; }
+    st.rowHL = true; st.ras = r; render();
+    say(`ACT: naslov vrstice ${r} (A[4:2]) gre v register RAS in v dekoder vrstic.`); await sleep(PH);
+    st.wl = r; render();
+    say(`Dekoder aktivira WL${r}: vseh 16 celic vrstice se poveže s svojimi bitnimi linijami. Delitev naboja izprazni celice (destruktivno branje).`);
+    st.shared = r; st.buf = Array(COLS).fill(null); render(); await sleep(PH * 1.3);
+    st.buf = mem[r].slice(); st.shared = null; render();
+    say(`Ojačevalniki ojačijo signale na vseh 16 bitnih linijah: vrstica ${r} je zdaj v registru vrstice, celice so zapisane nazaj.`); await sleep(PH);
+    st.openRow = r; st.age[r] = 0; st.lost[r] = false; st.rowHL = false; st.cycles += T.RCD;
+    if (!quiet) addLog('ACT ' + r, T.RCD); else addLog('ACT ' + r, T.RCD);
+    render(); return true;
+  }
+  async function RW(isWrite) {
+    if (st.openRow === null) { addLog((isWrite ? 'WRITE' : 'READ') + ': nobena vrstica ni odprta', '', true); say('Napaka: READ in WRITE delata z odprto vrstico. Najprej ACT.'); return false; }
+    st.colHL = true; st.cas = st.word; render();
+    say(`${isWrite ? 'WRITE' : 'READ'}: naslov stolpca ${st.word} (A[1:0]) gre v register CAS in v stolpčni dekoder.`); await sleep(PH);
+    st.colSel = st.word; render(); await sleep(PH * .6);
+    st.bus = true;
+    if (!isWrite) {
+      st.data = st.buf.slice(st.word * WB, st.word * WB + WB); st.dataHL = true; render();
+      say(`Izbiralnik iz registra vrstice ${st.openRow} vzame besedo ${st.word} (4 od 16 bitov) in jo prenese v podatkovni register. Celice se ne dotaknemo.`);
+    } else {
+      for (let i = 0; i < WB; i++) { st.buf[st.word * WB + i] = st.data[i]; mem[st.openRow][st.word * WB + i] = st.data[i]; }
+      st.dataHL = true; render();
+      say(`Podatek gre prek izbiralnika v register vrstice. Ker je WL${st.openRow} še aktivna, ojačevalniki nove vrednosti zapišejo tudi v celice.`);
+    }
+    await sleep(PH * 1.3);
+    st.cycles += T.CL; st.acc++;
+    addLog(`${isWrite ? 'WRITE' : 'READ'} ${st.openRow}.${st.word} = ${(isWrite ? st.data : st.data).join('')}`, T.CL);
+    st.colHL = false; st.colSel = null; st.bus = false; st.dataHL = false; render(); return true;
+  }
+  async function PRE() {
+    if (st.openRow === null) { addLog('PRE: ni odprte vrstice', 0); say('PRE: vrstica je že zaprta.'); return; }
+    const r = st.openRow;
+    st.wl = null; render();
+    say(`PRE: WL${r} se deaktivira, celice obdržijo naboj. Bitne linije se predpolnijo na V_DD/2, register vrstice ni več veljaven.`);
+    st.pre = true; st.buf = Array(COLS).fill(null); render(); await sleep(PH);
+    st.pre = false; st.openRow = null; st.ras = null; st.cycles += T.RP; addLog('PRE (zapri ' + r + ')', T.RP); render();
+  }
+  async function REF() {
+    if (st.openRow !== null) { addLog('REF: najprej PRE', '', true); say('Napaka: pred osvežitvijo morajo biti vse vrstice zaprte.'); return; }
+    const r = st.refCnt;
+    say(`REF: notranji števec osveževanja izbere vrstico ${r}. Pomnilnik jo sam odpre, ojačevalniki jo preberejo in zapišejo nazaj, nato jo zapre.`);
+    st.wl = r; st.shared = r; render(); await sleep(PH);
+    st.shared = null; st.buf = mem[r].slice(); render(); await sleep(PH);
+    st.wl = null; st.pre = true; st.buf = Array(COLS).fill(null); render(); await sleep(PH * .6);
+    st.pre = false; st.age[r] = 0; st.lost[r] = false; st.refCnt = (r + 1) % ROWS;
+    st.cycles += T.REF; addLog('REF (vrstica ' + r + ')', T.REF); render();
+  }
+  async function dramAccess(isWrite) {
+    const r = st.row; let kind;
+    if (st.openRow === r) { kind = 'hit'; say(`Vrstica ${r} je že odprta: zadetek vrstice, potreben je le ${isWrite ? 'WRITE' : 'READ'}.`); await sleep(PH); }
+    else if (st.openRow !== null) { kind = 'conf'; say(`Konflikt: odprta je vrstica ${st.openRow}, potrebna je ${r}. Krmilnik izda PRE, ACT in ${isWrite ? 'WRITE' : 'READ'}.`); await sleep(PH); await PRE(); await ACT(r); }
+    else { kind = 'miss'; say(`Nobena vrstica ni odprta: krmilnik izda ACT in ${isWrite ? 'WRITE' : 'READ'}.`); await sleep(PH); await ACT(r); }
+    await RW(isWrite);
+    st[kind]++;
+    const lat = kind === 'hit' ? 'CL = 2' : kind === 'miss' ? 'tRCD + CL = 4' : 'tRP + tRCD + CL = 6';
+    say(`${isWrite ? 'Pisanje' : 'Branje'} končano (${kind === 'hit' ? 'zadetek vrstice' : kind === 'miss' ? 'vrstica je bila zaprta' : 'konflikt vrstic'}): ${lat} takta. Vrstica ${r} ostane odprta.`);
+    render();
+  }
+
+  // ---------- SRAM access
+  async function sramAccess(isWrite) {
+    const r = st.row, w = st.word;
+    st.rowHL = true; st.colHL = true; render();
+    say(`Ves naslov se dekodira hkrati: A[4:2] = ${r} izbere vrstico, A[1:0] = ${w} izbere besedo. Ni multipleksiranja naslova, ni ukazov ACT/PRE.`); await sleep(PH);
+    if (isWrite) {
+      st.colSel = w; st.bus = true; st.dataHL = true;
+      for (let i = 0; i < WB; i++) st.buf[w * WB + i] = st.data[i];
+      render();
+      say(`Pisalni gonilniki postavijo pare BL / BL̄ izbranih 4 stolpcev na podatek ${st.data.join('')}.`); await sleep(PH);
+      st.wl = r; render();
+      for (let i = 0; i < WB; i++) mem[r][w * WB + i] = st.data[i];
+      render();
+      say(`WL${r} = 1: gonilniki preglasijo zapahe izbranih 4 celic. Ostale celice vrstice ostanejo nespremenjene.`); await sleep(PH * 1.3);
+    } else {
+      st.wl = r; render();
+      say(`WL${r} = 1: vseh 16 celic vrstice razvije majhno razliko na svojih parih BL / BL̄. Branje je nedestruktivno.`); await sleep(PH);
+      st.colSel = w; st.bus = true;
+      for (let i = 0; i < WB; i++) st.buf[w * WB + i] = mem[r][w * WB + i];
+      st.data = word(r); st.dataHL = true; render();
+      say(`Stolpčni izbiralnik preda 4 izbrane pare ojačevalnikom, rezultat ${st.data.join('')} gre v podatkovni register.`); await sleep(PH * 1.3);
+    }
+    st.wl = null; st.pre = true; render(); await sleep(PH * .6);
+    st.pre = false; st.rowHL = st.colHL = false; st.colSel = null; st.bus = false; st.dataHL = false; st.buf = Array(COLS).fill(null);
+    st.cycles += T.SRAM; st.acc++;
+    addLog(`${isWrite ? 'PIŠI' : 'BERI'} ${r}.${w} = ${st.data.join('')}`, T.SRAM);
+    say(`${isWrite ? 'Pisanje' : 'Branje'} končano v 1 taktu. WL${r} = 0, bitne linije se predpolnijo na V_DD. SRAM ne potrebuje osveževanja.`);
+    render();
+  }
+
+  // ---------- leakage + auto refresh
+  let lastT = performance.now(), lastRef = 0;
+  setInterval(() => {
+    const now = performance.now(), dt = (now - lastT) / 1000; lastT = now;
+    if (st.mode !== 'DRAM') return;
+    if ($('leak').checked) {
+      for (let r = 0; r < ROWS; r++) {
+        if (r === st.openRow) { st.age[r] = 0; continue; }
+        st.age[r] = Math.min(LIMIT, st.age[r] + dt);
+        if (st.age[r] >= LIMIT && !st.lost[r] && mem[r].some(v => v)) {
+          mem[r] = mem[r].map(() => 0); st.lost[r] = true;
+          addLog(`vrstica ${r}: naboj odtekel, enice izgubljene`, '', true);
+        }
+      }
+    }
+    if ($('autoRef').checked && !st.busy && now - lastRef > 2500) {
+      lastRef = now;
+      run(async () => { if (st.openRow !== null) await PRE(); await REF(); });
+    }
+    if (!st.busy) render();
+  }, 200);
+
+  // ---------- UI wiring
+  const selR = $('selR'), selW = $('selW');
+  for (let r = 0; r < ROWS; r++) selR.add(new Option(r, r));
+  for (let w = 0; w < WORDS; w++) selW.add(new Option(w, w));
+  const syncSel = () => { selR.value = st.row; selW.value = st.word; };
+  selR.onchange = () => { st.row = +selR.value; render(); };
+  selW.onchange = () => { st.word = +selW.value; render(); };
+  $('bRead').onclick = () => run(() => st.mode === 'DRAM' ? dramAccess(false) : sramAccess(false));
+  $('bWrite').onclick = () => run(() => st.mode === 'DRAM' ? dramAccess(true) : sramAccess(true));
+  $('cACT').onclick = () => run(() => ACT(st.row));
+  $('cRD').onclick = () => run(() => RW(false).then(ok => { if (ok) say(`READ iz odprte vrstice ${st.openRow}: ${st.data.join('')}. Naslov vrstice iz A[4:2] se pri READ ne uporabi.`); }));
+  $('cWR').onclick = () => run(() => RW(true));
+  $('cPRE').onclick = () => run(PRE);
+  $('cREF').onclick = () => run(REF);
+  function setMode(m) {
+    st.mode = m; st.openRow = null; st.ras = st.cas = null; st.wl = null; st.buf = Array(COLS).fill(null);
+    st.cycles = st.acc = st.hit = st.miss = st.conf = 0; log.length = 0;
+    $('mD').setAttribute('aria-pressed', m === 'DRAM'); $('mS').setAttribute('aria-pressed', m === 'SRAM');
+    say(m === 'DRAM' ? 'DRAM: naslov se pošlje v dveh delih (vrstica z ACT, stolpec z READ/WRITE). Celotna vrstica se prebere v register vrstice.' : 'SRAM: naslov se dekodira v celoti, vsak dostop traja enako dolgo, osveževanje ni potrebno.');
+    render();
+  }
+  $('mD').onclick = () => setMode('DRAM');
+  $('mS').onclick = () => setMode('SRAM');
+  syncSel(); render();
+})();
+</script>
+
+</body></html>
