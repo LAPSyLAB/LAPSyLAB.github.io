@@ -1,0 +1,406 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>MiMo JNEZ po mikroukazih</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+/* Postavitev: podatkovna enota MiMo zgoraj (SVG), pod njo mikroprogram, razlaga koraka in krmilni gumbi. Samo svetla tema (bela podlaga po zelji predavatelja). */
+:root{
+  --bg:#FFFFFF; --ink:#1B2430; --navy:#1C3D6E; --wire:#3D4A5C; --line:#C9D2DE; --panel:#F3F6FA;
+  --addr:#C77700; --addr-bg:#FDEBC8; --data:#C62828; --data-bg:#FADADA; --alu:#0E7470; --alu-bg:#D5ECEA;
+  --pc:#2E7D32; --pc-bg:#DCEFD9; --ctl:#7B1FA2; --ctl-bg:#EEDDF5;
+  --f-body:'IBM Plex Sans',Arial,Helvetica,sans-serif; --f-mono:'JetBrains Mono','Courier New',monospace;
+  color-scheme:light;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 28px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 24px}
+h1{font-size:24px;margin:0;font-weight:700;text-wrap:balance}
+.sub{color:var(--navy);margin:0}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:600 14px var(--f-body);color:var(--ink);background:var(--bg);border:1.5px solid var(--navy);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{background:var(--panel)} button:focus-visible,select:focus-visible{outline:3px solid var(--addr);outline-offset:2px}
+button.primary{background:var(--navy);color:#fff} button.primary:hover{background:#26508F}
+button[disabled]{opacity:.45;cursor:default}
+.scen{display:flex;flex-wrap:wrap;gap:6px}
+.scen button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.stat{font:600 14px var(--f-mono);color:var(--navy);font-variant-numeric:tabular-nums}
+.diagram{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+svg{display:block;width:100%;min-width:900px;height:auto}
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);margin:0 0 8px}
+table{border-collapse:collapse;width:100%;font:13px var(--f-mono)}
+td{padding:3px 6px;vertical-align:top;border-bottom:1px solid #E3E8EF}
+td.a{color:var(--navy);white-space:nowrap} td.l{font-weight:700;white-space:nowrap}
+tr.cur td{background:var(--ctl-bg)} tr.cur td.a{color:var(--ctl);font-weight:700}
+.tblwrap{overflow-x:auto}
+#expl{font-size:16px;margin:0 0 8px}
+#expl b{color:var(--ctl)}
+.upd{font:14px var(--f-mono);margin:6px 0 0;color:var(--pc)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:22px;height:5px;border-radius:2px}
+/* SVG */
+.w{fill:none;stroke:var(--wire);stroke-width:2;stroke-linejoin:round;transition:stroke .25s,stroke-width .25s}
+.blk{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.mux{fill:var(--panel);stroke:var(--ink);stroke-width:2}
+.t{font-family:var(--f-body);fill:var(--ink)} .m{font-family:var(--f-mono);fill:var(--ink)}
+.title{font-weight:700;font-size:16px} .small{font-size:11px;fill:var(--navy)}
+.on-addr{stroke:var(--addr);stroke-width:5} .on-data{stroke:var(--data);stroke-width:5}
+.on-alu{stroke:var(--alu);stroke-width:5} .on-pc{stroke:var(--pc);stroke-width:5}
+.hl-addr{fill:var(--addr-bg);stroke:var(--addr)} .hl-data{fill:var(--data-bg);stroke:var(--data)}
+.hl-alu{fill:var(--alu-bg);stroke:var(--alu)} .hl-pc{fill:var(--pc-bg);stroke:var(--pc)}
+.tag rect{fill:var(--bg);stroke:var(--navy);stroke-width:1.2}
+.tag text{font:600 11px var(--f-mono);fill:var(--navy)}
+.tag.on rect{fill:var(--ctl);stroke:var(--ctl)} .tag.on text{fill:#fff}
+.bub rect{fill:#FFF6CC;stroke:#B08900;stroke-width:1}
+.bub text{font:600 12px var(--f-mono);fill:var(--ink)}
+.pend{font:700 13px var(--f-mono);fill:var(--pc)}
+.row-hl{fill:var(--addr-bg)} .row-rd{fill:var(--data-bg)} .row-wr{fill:var(--pc-bg)}
+.tun rect{fill:var(--bg);stroke:var(--wire);stroke-width:1.5} .tun text{font:600 11px var(--f-mono);fill:var(--ink)}
+.tun.on-a rect{stroke:var(--alu);stroke-width:3} .tun.on-d rect{stroke:var(--data);stroke-width:3}
+@media (prefers-reduced-motion:reduce){.w{transition:none}}
+body.video .controls,body.video .tblcard{display:none}
+body.video .grid{grid-template-columns:minmax(0,1fr)}
+body.video .wrap{max-width:none;gap:10px;padding-block:14px}
+body.video #expl{font-size:19px}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>MiMo: izvedba ukaza <span style="font-family:var(--f-mono)">jnez r1, loop</span> po mikroukazih</h1>
+      <p class="sub">Model MiMo v0.5a, mikroprogram basic_microcode.def. Vsak korak je ena urina perioda.</p>
+    </div>
+    <div class="stat" id="stat">urina perioda 0</div>
+  </header>
+
+  <div class="controls">
+    <div class="scen" role="group" aria-label="Scenarij">
+      <button id="sc0" aria-pressed="true">jnez, R1 ≠ 0 (skok)</button>
+      <button id="sc1" aria-pressed="false">jnez, R1 = 0 (ni skoka)</button>
+      <button id="sc2" aria-pressed="false">Cel program</button>
+    </div>
+    <button id="back">◀ Nazaj</button>
+    <button id="next" class="primary">Naprej ▶</button>
+    <button id="play">Predvajaj</button>
+    <label for="spd" class="sub">hitrost</label>
+    <select id="spd"><option value="2600">počasi</option><option value="1700" selected>srednje</option><option value="900">hitro</option></select>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:var(--addr)"></i>naslov</span>
+    <span><i style="background:var(--data)"></i>podatki</span>
+    <span><i style="background:var(--alu)"></i>ALE</span>
+    <span><i style="background:var(--pc)"></i>vpis ob urini fronti</span>
+    <span><i style="background:var(--ctl)"></i>aktiven krmilni signal</span>
+  </div>
+
+  <div class="diagram"><svg id="svg" viewBox="0 0 1180 650" role="img" aria-label="Podatkovna in kontrolna enota MiMo"></svg></div>
+
+  <div class="grid">
+    <div class="card tblcard">
+      <h2>Mikroprogram (kontrolni pomnilnik)</h2>
+      <div class="tblwrap"><table id="mtab"></table></div>
+    </div>
+    <div class="card">
+      <h2>Ta urina perioda</h2>
+      <p id="expl"></p>
+      <p class="upd" id="upd"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------- mikroprogram (basic_microcode.lst)
+const MICRO = {
+  0x00:{lab:'fetch:', txt:'addrsel=pc irload=1', s:{irload:1}, next:0x01},
+  0x01:{lab:'', txt:'pcload=1 pcsel=pc, opcode_jump', s:{pcload:1,pcsel:0}, next:'opc'},
+  0x02:{lab:'0:', txt:'aluop=add op2sel=treg dwrite=1 regsrc=aluout, goto fetch', s:{aluop:'add',op2sel:0,dwrite:1,regsrc:2}, next:0x00},
+  0x2a:{lab:'40:', txt:'addrsel=pc imload=1', s:{imload:1}, next:0x82},
+  0x41:{lab:'63:', txt:'addrsel=pc dwrite=1 regsrc=databus, goto pcincr', s:{dwrite:1,regsrc:0}, next:0x84},
+  0x43:{lab:'65:', txt:'addrsel=pc imload=1', s:{imload:1}, next:0x83},
+  0x82:{lab:'', txt:'aluop=sub op2sel=const0, if z then pcincr else jump', s:{aluop:'sub',op2sel:2}, cond:'z', t:0x84, f:0x85},
+  0x83:{lab:'', txt:'addrsel=immed datawrite=1 datasel=dreg, goto pcincr', s:{addrsel:1,datawrite:1,datasel:1}, next:0x84},
+  0x84:{lab:'pcincr:', txt:'pcload=1 pcsel=pc, goto fetch', s:{pcload:1,pcsel:0}, next:0x00},
+  0x85:{lab:'jump:', txt:'pcload=1 pcsel=immed, goto fetch', s:{pcload:1,pcsel:1}, next:0x00},
+};
+const ORDER=[0x00,0x01,0x02,0x2a,0x82,0x41,0x43,0x83,0x84,0x85];
+// program iz predavanj (prosojnica 23), prevedeno z assembler.pl
+const PROG=[0x7e01,0x0002,0x7e02,0xffff,0x0089,0x5008,0x0004,0x8202,0x0010];
+const MNEM=['li r1, 2','','li r2, -1','','loop: add r1,r1,r2','jnez r1, loop','','sw r2, 16',''];
+const hex=(v,n=4)=>(v&0xffff).toString(16).toUpperCase().padStart(n,'0');
+
+// ---------------------------------------------------------------- risanje SVG
+const svg=document.getElementById('svg'); const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,parent=svg,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;parent.appendChild(e);return e}
+const W={}; function wire(id,pts){W[id]=el('polyline',{class:'w',points:pts.map(p=>p.join(',')).join(' ')});}
+function txt(x,y,s,cls='t',extra={}){return el('text',Object.assign({x,y,class:cls},extra),svg,s)}
+const TAG={}; function tag(id,x,y,label){const g=el('g',{class:'tag'});const w=label.length*7+12;el('rect',{x,y,width:w,height:18,rx:4},g);const t=el('text',{x:x+6,y:y+13},g,label);TAG[id]={g,t,base:label};return g}
+const BUB={}; function bub(id,x,y){const g=el('g',{class:'bub'});el('rect',{x,y,width:46,height:18,rx:9},g);const t=el('text',{x:x+23,y:y+13,'text-anchor':'middle'},g,'0000');BUB[id]=t;return g}
+const TUN={}; function tun(id,x,y,label){const g=el('g',{class:'tun'});const w=label.length*7+12;el('rect',{x,y,width:w,height:18,rx:3},g);el('text',{x:x+6,y:y+13},g,label);TUN[id]=g;return g}
+function muxShape(id,x,y,w,h,left){ // left=true: izhod na levi
+  const p=left?[[x,y+12],[x+w,y],[x+w,y+h],[x,y+h-12]]:[[x,y],[x+w,y+12],[x+w,y+h-12],[x,y+h]];
+  W[id]=el('polygon',{class:'mux',points:p.map(q=>q.join(',')).join(' ')});}
+
+// --- naslovni del
+txt(20,24,'Naslovno vodilo','t title');
+function nums(x,ys,left){ys.forEach((y,i)=>txt(left?x+18:x+4,y+4,String(i),'m',{'font-size':'10'}))}
+muxShape('amux',255,45,30,115,true); nums(255,[65,87,112,137],true); txt(258,40,'MUX','t small');
+wire('pc_amux',[[430,65],[285,65]]);
+tun('t_alu_a',292,103,'aluout'); wire('alu_amux',[[292,112],[285,112]]);
+tun('t_sreg_a',292,128,'sreg'); wire('sreg_amux',[[292,137],[285,137]]);
+wire('amux_ram',[[255,102],[22,102],[22,232],[40,232]]); bub('addr',110,90);
+tag('addrsel',165,166,'addrsel=pc');
+el('rect',{class:'blk',x:430,y:40,width:90,height:50,rx:4,id:'pcbox'}); txt(440,60,'PC','t title'); BUB.pc=txt(445,82,'0000','m');
+const pcPend=txt(526,100,'','pend');
+tag('pcload',430,96,'pcload=0');
+muxShape('pmux',600,30,30,120,true); nums(600,[50,75,100,125],true); txt(603,26,'MUX','t small');
+wire('pmux_pc',[[600,65],[520,65]]);
+el('rect',{class:'blk',x:720,y:32,width:50,height:36,rx:4}); txt(731,56,'+1','t title');
+wire('pc_inc',[[475,40],[475,14],[800,14],[800,50],[770,50]]);
+wire('inc_pmux',[[720,50],[630,50]]);
+tun('t_pcimm',636,91,'pc+immed'); wire('pcimm_pmux',[[636,100],[630,100]]);
+tun('t_sreg_p',636,116,'sreg'); wire('sreg_pmux',[[636,125],[630,125]]);
+tag('pcsel',560,156,'pcsel=pc');
+// takojsnji operand
+wire('imm_out',[[505,216],[505,182]]);
+wire('imm_amux',[[505,182],[355,182],[355,87],[285,87]]);
+wire('imm_pmux',[[505,182],[712,182],[712,75],[630,75]]);
+wire('imm_op2',[[712,182],[858,182],[858,340],[880,340]]);
+txt(380,177,'immed','t small');
+// RAM
+el('rect',{class:'blk',x:40,y:200,width:210,height:212,rx:4,id:'rambox'}); txt(50,220,'RAM 16K × 16','t title');
+txt(44,246,'A','t small'); txt(253,294,'D','t small');
+const RAMROWS=[];
+for(let i=0;i<10;i++){const a=i<9?i:0x10;const y=244+i*16.5;const r=el('rect',{x:52,y:y-12,width:186,height:15,fill:'none'});const t=txt(56,y,'','m',{'font-size':'11'});RAMROWS.push({a,r,t});}
+tag('datawrite',44,420,'datawrite=0');
+// podatkovno vodilo
+txt(300,292,'Podatkovno vodilo','t small');
+wire('bus1',[[250,300],[265,300]]); wire('bus2',[[265,300],[360,300]]); wire('bus3',[[360,300],[505,300]]); wire('bus4',[[505,300],[640,300]]);
+bub('data',410,306);
+// IR in Immed
+wire('bus_ir',[[360,300],[360,330]]);
+el('rect',{class:'blk',x:300,y:330,width:130,height:48,rx:4,id:'irbox'}); txt(308,348,'IR','t title'); BUB.ir=txt(336,348,'0000','m');
+const irF=txt(308,370,'','m',{'font-size':'11'}); const irPend=txt(380,348,'','pend');
+tag('irload',302,384,'irload=0');
+wire('bus_imm',[[505,300],[505,264]]);
+el('rect',{class:'blk',x:450,y:216,width:110,height:48,rx:4,id:'imbox'}); txt(458,236,'Immed','t title'); BUB.imm=txt(458,256,'0000','m');
+const imPend=txt(520,256,'','pend');
+tag('imload',452,270,'imload=0');
+// zapis v RAM (sw): Dreg -> medpomnilnik -> vodilo
+wire('dreg_buf',[[830,392],[846,392],[846,440],[265,440],[265,342]]);
+W.buf=el('polygon',{class:'mux',points:'255,342 275,342 265,322'});
+wire('buf_bus',[[265,322],[265,300]]);
+tag('datasel',275,446,'datasel=pc');
+// MUX pred registri
+muxShape('rmux',640,272,30,120,false); nums(640,[300,325,350,375],false); txt(642,268,'MUX','t small');
+tun('t_imm_r',570,316,'immed'); wire('imm_rmux',[[624,325],[640,325]]);
+tun('t_alu_r',570,341,'aluout'); wire('alu_rmux',[[624,350],[640,350]]);
+tun('t_sreg_r',577,366,'sreg'); wire('sreg_rmux',[[617,375],[640,375]]);
+wire('rmux_reg',[[670,332],[700,332]]);
+tag('regsrc',575,398,'regsrc=databus');
+// registri
+el('rect',{class:'blk',x:700,y:200,width:130,height:210,rx:4,id:'regbox'}); txt(708,220,'Registri','t title');
+const REGT=[],REGR=[],REGP=[];
+for(let i=0;i<8;i++){const y=242+i*20;REGR.push(el('rect',{x:704,y:y-14,width:122,height:18,fill:'none'}));REGT.push(txt(708,y,'','m',{'font-size':'13'}));REGP.push(txt(778,y,'','pend'));}
+tag('dwrite',700,416,'dwrite=0');
+txt(834,246,'sreg','t small'); txt(834,326,'treg','t small'); txt(834,404,'dreg','t small');
+// ALE
+wire('sreg_alu',[[830,250],[950,250]]);
+wire('treg_op2',[[830,330],[866,330],[866,315],[880,315]]);
+muxShape('omux',880,300,26,104,false); txt(880,296,'MUX','t small');
+txt(866,369,'0','m',{'font-size':'12'}); txt(866,394,'1','m',{'font-size':'12'});
+wire('c0',[[874,365],[880,365]]);
+wire('op2_alu',[[906,352],[950,352]]);
+tag('op2sel',860,410,'op2sel=treg');
+W.alu=el('polygon',{class:'mux',points:'950,220 1030,262 1030,342 950,384 950,316 966,302 950,288'}); txt(984,306,'ALE','t title');
+wire('alu_out',[[1030,302],[1066,302]]); tun('t_alu',1066,293,'aluout'); bub('aluv',1124,293);
+tag('aluop',968,392,'aluop=add');
+el('rect',{class:'blk',x:1080,y:340,width:80,height:62,rx:4}); txt(1088,358,'zastavice','t small');
+const ZT=txt(1088,380,'Z = 0','m',{'font-size':'13'}); const NT=txt(1088,396,'N = 0','m',{'font-size':'12'});
+wire('alu_flags',[[1030,340],[1080,370]]);
+// --- kontrolna enota
+el('rect',{x:10,y:470,width:1160,height:172,rx:8,fill:'none',stroke:'#7A8BA3','stroke-width':1.5,'stroke-dasharray':'6 5'});
+txt(20,490,'Kontrolna enota','t title');
+el('rect',{class:'blk',x:30,y:510,width:96,height:52,rx:4,id:'upcbox'}); txt(38,528,'µPC','t title'); const UPC=txt(38,552,'00','m',{'font-size':'15'}); const upcPend=txt(34,580,'','pend');
+wire('upc_rom',[[126,536],[150,536]]);
+el('rect',{class:'blk',x:150,y:500,width:410,height:92,rx:4}); txt(160,518,'Kontrolni ROM (ucontrol.rom)','t title');
+const CROMA=txt(160,542,'','m',{'font-size':'13'}); const CROMT=txt(160,564,'','m',{'font-size':'12'}); const CROMW=txt(160,582,'','m',{'font-size':'12'});
+wire('crom_drom',[[560,546],[580,546]]);
+el('rect',{class:'blk',x:580,y:500,width:180,height:92,rx:4}); txt(590,518,'Odločitveni ROM','t title');
+const DROMT=txt(590,544,'','m',{'font-size':'13'}); const DROMF=txt(590,566,'','m',{'font-size':'13'}); const DROMN=txt(590,584,'','m',{'font-size':'11'});
+wire('drom_next',[[760,546],[790,546]]);
+el('rect',{class:'blk',x:790,y:500,width:170,height:92,rx:4}); txt(800,518,'Naslednji µPC','t title');
+const NXT1=txt(800,540,'','m',{'font-size':'13'}); const NXT2=txt(800,558,'','m',{'font-size':'13'});
+tag('indexsel',800,568,'indexsel=0');
+wire('cond_next',[[990,546],[960,546]]);
+el('rect',{class:'blk',x:990,y:500,width:170,height:92,rx:4,id:'condbox'}); txt(1000,518,'Pogoj','t title');
+const CONDT=txt(1000,540,'','m',{'font-size':'13'}); const CONDR=txt(1000,558,'','m',{'font-size':'13'});
+tag('cond',1000,568,'cond=–');
+wire('flag_cond',[[1120,402],[1120,500]]);
+wire('opc_next',[[420,378],[420,478],[870,478],[870,500]]); txt(426,452,'opcode','t small');
+wire('next_upc',[[875,592],[875,630],[18,630],[18,536],[30,536]]);
+
+// ---------------------------------------------------------------- simulacija
+let S, hist=[], cycles=0, instr=0, done=false;
+const SCEN=[
+  {name:'skok',  init(){return {PC:5,IR:0x0089,IMM:0,R:[0,1,0xffff,0,0,0,0,0],upc:0,mem:mk()}}, stop:s=>s.upc===0&&s.PC!==5},
+  {name:'ni',    init(){return {PC:5,IR:0x0089,IMM:0,R:[0,0,0xffff,0,0,0,0,0],upc:0,mem:mk()}}, stop:s=>s.upc===0&&s.PC!==5},
+  {name:'prog',  init(){return {PC:0,IR:0,IMM:0,R:[0,0,0,0,0,0,0,0],upc:0,mem:mk()}}, stop:s=>s.upc===0&&s.PC===9},
+];
+function mk(){const m=new Array(17).fill(0);PROG.forEach((v,i)=>m[i]=v);return m}
+let sc=0;
+
+function evalStep(s){
+  const mi=MICRO[s.upc]; const g=Object.assign({addrsel:0,pcsel:0,op2sel:0,regsrc:0,datasel:0,aluop:'add',irload:0,imload:0,pcload:0,dwrite:0,datawrite:0},mi.s);
+  const opc=s.IR>>9, sr=(s.IR>>3)&7, tr=(s.IR>>6)&7, dr=s.IR&7;
+  const aluB=[s.R[tr],s.IMM,0,1][g.op2sel];
+  const aluout=(g.aluop==='sub'? s.R[sr]-aluB : s.R[sr]+aluB)&0xffff;
+  const Z=aluout===0?1:0, N=(aluout>>15)&1;
+  const addr=[s.PC,s.IMM,aluout,s.R[sr]][g.addrsel];
+  const bus=g.datawrite? s.R[dr] : (s.mem[addr]??0);
+  let next, why;
+  if(mi.next==='opc'){next=opc+2; why=`indexsel=opcode: op.koda + 2 = ${opc} + 2 = ${opc+2} = 0x${hex(opc+2,2)}`;}
+  else if(mi.cond){next=Z?mi.t:mi.f; why=`if z then pcincr (0x${hex(mi.t,2)}) else jump (0x${hex(mi.f,2)}): Z = ${Z} → 0x${hex(next,2)}`;}
+  else {next=mi.next; why=next===0?'goto fetch (0x00)':`naslednji mikroukaz 0x${hex(next,2)}`;}
+  const n={PC:s.PC,IR:s.IR,IMM:s.IMM,R:s.R.slice(),upc:next,mem:s.mem.slice()};
+  const ch=[];
+  if(g.irload){n.IR=bus;ch.push(`IR ← 0x${hex(bus)}`)}
+  if(g.imload){n.IMM=bus;ch.push(`Immed ← 0x${hex(bus)}`)}
+  if(g.pcload){n.PC=[(s.PC+1)&0xffff,s.IMM,(s.PC+s.IMM)&0xffff,s.R[sr]][g.pcsel];ch.push(`PC ← 0x${hex(n.PC)}`)}
+  if(g.dwrite){const v=[bus,s.IMM,aluout,s.R[sr]][g.regsrc];n.R[dr]=v;ch.push(`R${dr} ← 0x${hex(v)}`)}
+  if(g.datawrite){n.mem[addr]=bus;ch.push(`M[0x${hex(addr)}] ← 0x${hex(bus)}`)}
+  ch.push(`µPC ← 0x${hex(next,2)}`);
+  return {mi,g,opc,sr,tr,dr,aluB,aluout,Z,N,addr,bus,next,why,n,ch};
+}
+
+function explain(s,e){
+  const m=e.mi, u=s.upc;
+  const sm=(MNEM[s.PC]||'').replace('loop: ','');
+  switch(u){
+    case 0x00: return `<b>fetch</b>: naslov = PC = 0x${hex(s.PC)}. Iz RAM se prebere ukazna beseda 0x${hex(e.bus)} (${MNEM[s.PC]||'?'}) in ob fronti vpiše v IR.`;
+    case 0x01: return `PC se poveča za 1 (pcsel=pc pomeni PC + 1). Kontrolna enota skoči na mikroukaz <b>op.koda + 2</b>: ${e.opc} + 2 = 0x${hex(e.opc+2,2)}.`;
+    case 0x2a: return `<b>jnez, korak 1</b>: naslov = PC = 0x${hex(s.PC)}. Prebere se druga beseda ukaza, takojšnji operand 0x${hex(e.bus)} (naslov oznake loop), v register Immed.`;
+    case 0x82: return `<b>jnez, korak 2</b>: ALE izračuna R${e.sr} − 0 = 0x${hex(e.aluout)}, zato Z = ${e.Z}. Pogoj <b>if z then pcincr else jump</b> izbere ${e.Z?'pcincr (ni skoka)':'jump (skok)'}. Registri se ne spremenijo, uporabi se le zastavica Z.`;
+    case 0x84: return `<b>pcincr</b>: PC ← PC + 1 = 0x${hex(e.n.PC)}. Preskoči se takojšnji operand, sledi naslednji ukaz.`;
+    case 0x85: return `<b>jump</b>: PC ← Immed = 0x${hex(e.n.PC)}. Ukaz se nadaljuje na oznaki loop.`;
+    case 0x02: return `<b>add</b>: ALE izračuna R${e.sr} + R${e.tr} = 0x${hex(e.aluout)}, rezultat se ob fronti vpiše v R${e.dr}. Nato fetch.`;
+    case 0x41: return `<b>li</b>: naslov = PC = 0x${hex(s.PC)}. Takojšnji operand 0x${hex(e.bus)} gre s podatkovnega vodila neposredno v R${e.dr}. Nato pcincr.`;
+    case 0x43: return `<b>sw, korak 1</b>: v Immed se prebere ciljni naslov 0x${hex(e.bus)}.`;
+    case 0x83: return `<b>sw, korak 2</b>: naslov = Immed = 0x${hex(e.addr)}. R${e.dr} (0x${hex(e.bus)}) gre prek datasel na podatkovno vodilo, datawrite=1 vpiše v RAM.`;
+  }
+  return m.txt;
+}
+
+function clsSet(id,cls){const e=W[id];if(!e)return;e.classList.remove('on-addr','on-data','on-alu','on-pc','hl-addr','hl-data','hl-alu','hl-pc');if(cls)e.classList.add(cls)}
+function setTag(id,val,on){const t=TAG[id];t.t.textContent=val;t.g.classList.toggle('on',!!on);const w=val.length*7+12;t.g.querySelector('rect').setAttribute('width',w)}
+
+function render(){
+  const s=S, e=evalStep(s), g=e.g;
+  Object.keys(W).forEach(k=>clsSet(k,null));
+  Object.values(TUN).forEach(t=>t.classList.remove('on-a','on-d'));
+  const memUse=g.irload||g.imload||(g.dwrite&&g.regsrc===0)||g.datawrite;
+  const aluUse=(g.dwrite&&g.regsrc===2)||!!e.mi.cond||g.addrsel===2;
+  if(memUse){
+    clsSet('amux_ram','on-addr'); clsSet('amux','hl-addr');
+    clsSet(g.addrsel===0?'pc_amux':'imm_amux','on-addr'); if(g.addrsel===1)clsSet('imm_out','on-addr');
+  }
+  if(g.datawrite){['dreg_buf','buf_bus','bus1'].forEach(w=>clsSet(w,'on-data'));clsSet('buf','hl-data')}
+  else if(memUse){
+    clsSet('bus1','on-data');
+    if(g.irload){clsSet('bus2','on-data');clsSet('bus_ir','on-data')}
+    if(g.imload){['bus2','bus3','bus_imm'].forEach(w=>clsSet(w,'on-data'))}
+    if(g.dwrite&&g.regsrc===0){['bus2','bus3','bus4'].forEach(w=>clsSet(w,'on-data'))}
+  }
+  if(g.dwrite){clsSet('rmux_reg',g.regsrc===2?'on-alu':'on-data');clsSet('rmux',g.regsrc===2?'hl-alu':'hl-data');if(g.regsrc===2){clsSet('alu_rmux','on-alu');TUN.t_alu_r.classList.add('on-a')}}
+  if(aluUse){
+    clsSet('sreg_alu','on-alu');clsSet('op2_alu','on-alu');clsSet('alu','hl-alu');clsSet('omux','hl-alu');clsSet('alu_out','on-alu');TUN.t_alu.classList.add('on-a');
+    if(g.op2sel===0)clsSet('treg_op2','on-alu'); if(g.op2sel===2)clsSet('c0','on-alu');
+    if(e.mi.cond){clsSet('alu_flags','on-alu');clsSet('flag_cond','on-alu')}
+  }
+  if(g.pcload){
+    clsSet('pmux_pc','on-pc');clsSet('pmux','hl-pc');
+    if(g.pcsel===0){clsSet('pc_inc','on-pc');clsSet('inc_pmux','on-pc')}
+    if(g.pcsel===1){clsSet('imm_out','on-pc');clsSet('imm_pmux','on-pc')}
+  }
+  clsSet('upc_rom','on-pc');clsSet('next_upc','on-pc');
+  if(e.mi.next==='opc')clsSet('opc_next','on-pc');
+  // vrednosti
+  BUB.addr.textContent=hex(e.addr); BUB.data.textContent=memUse||g.datawrite?hex(e.bus):'----';
+  BUB.pc.textContent=hex(s.PC); BUB.ir.textContent=hex(s.IR); BUB.imm.textContent=hex(s.IMM);
+  BUB.aluv.textContent=aluUse?hex(e.aluout):'----';
+  irF.textContent=`op=${s.IR>>9} t=${(s.IR>>6)&7} s=${(s.IR>>3)&7} d=${s.IR&7}`;
+  pcPend.textContent=g.pcload?'→ '+hex(e.n.PC):''; irPend.textContent=g.irload?'→ '+hex(e.n.IR):''; imPend.textContent=g.imload?'→ '+hex(e.n.IMM):'';
+  for(let i=0;i<8;i++){REGT[i].textContent=`R${i}  ${hex(s.R[i])}`;REGP[i].textContent=(g.dwrite&&e.dr===i)?'→ '+hex(e.n.R[i]):'';
+    REGR[i].setAttribute('class',(g.dwrite&&e.dr===i)?'row-wr':(g.datawrite&&e.dr===i)?'row-rd':(aluUse&&(i===e.sr||(g.op2sel===0&&i===e.tr))?'row-hl':''))}
+  ['pcbox','irbox','imbox','upcbox'].forEach(id=>document.getElementById(id).setAttribute('class','blk'));
+  if(g.pcload)document.getElementById('pcbox').setAttribute('class','blk hl-pc');
+  if(g.irload)document.getElementById('irbox').setAttribute('class','blk hl-pc');
+  if(g.imload)document.getElementById('imbox').setAttribute('class','blk hl-pc');
+  RAMROWS.forEach(r=>{r.t.textContent=`${hex(r.a)}: ${hex(s.mem[r.a]??0)}  ${r.a<9?MNEM[r.a]:'(podatek)'}`;
+    r.r.setAttribute('class',(memUse&&r.a===e.addr)?(g.datawrite?'row-wr':'row-rd'):'')});
+  ZT.textContent=`Z = ${aluUse?e.Z:'–'}`; NT.textContent=`N = ${aluUse?e.N:'–'}`;
+  // krmilni signali
+  const sg=e.mi.s;
+  const nm=(k,v)=>({addrsel:['pc','immed','aluout','sreg'],pcsel:['pc','immed','pcimmed','sreg'],op2sel:['treg','immed','const0','const1'],regsrc:['databus','immed','aluout','sreg'],datasel:['pc','dreg','treg','aluout']}[k]||[])[v]??v;
+  setTag('addrsel','addrsel='+nm('addrsel',g.addrsel),'addrsel' in sg||memUse);
+  setTag('irload','irload='+g.irload,g.irload); setTag('imload','imload='+g.imload,g.imload);
+  setTag('pcload','pcload='+g.pcload,g.pcload); setTag('pcsel','pcsel='+nm('pcsel',g.pcsel),g.pcload);
+  setTag('dwrite','dwrite='+g.dwrite,g.dwrite); setTag('regsrc','regsrc='+nm('regsrc',g.regsrc),g.dwrite);
+  setTag('aluop','aluop='+g.aluop,aluUse); setTag('op2sel','op2sel='+nm('op2sel',g.op2sel),aluUse);
+  setTag('datawrite','datawrite='+g.datawrite,g.datawrite); setTag('datasel','datasel='+nm('datasel',g.datasel),g.datawrite);
+  setTag('cond','cond='+(e.mi.cond||'–'),!!e.mi.cond); setTag('indexsel','indexsel='+(e.mi.next==='opc'?'opcode':'0'),e.mi.next==='opc');
+  // kontrolna enota
+  UPC.textContent=hex(s.upc,2); upcPend.textContent='→ '+hex(e.next,2);
+  CROMA.textContent=`naslov 0x${hex(s.upc,2)}  ${e.mi.lab}`; CROMT.textContent=e.mi.txt;
+  CROMW.textContent='';
+  const t=e.mi.cond?e.mi.t:(e.mi.next==='opc'?0x02:e.mi.next), f=e.mi.cond?e.mi.f:t;
+  DROMT.textContent=`če pogoj: 0x${hex(t,2)}`; DROMF.textContent=`sicer:    0x${hex(f,2)}`; DROMN.textContent=e.mi.next==='opc'?'(ni uporabljeno)':'';
+  CONDT.textContent=e.mi.cond?`izbran: ${e.mi.cond}`:'brezpogojno'; CONDR.textContent=e.mi.cond?`Z = ${e.Z} → ${e.Z?'res':'ni res'}`:'';
+  NXT1.textContent=e.mi.next==='opc'?`op.koda+2 = 0x${hex(e.next,2)}`:`0x${hex(e.next,2)}`;
+  NXT2.textContent=e.mi.next==='opc'?'(skok na ukaz)':(e.mi.cond?(e.Z?'pcincr':'jump'):(e.next===0?'fetch':''));
+  // tabela in razlaga
+  document.querySelectorAll('#mtab tr').forEach(tr=>tr.classList.toggle('cur',+tr.dataset.a===s.upc));
+  document.getElementById('expl').innerHTML=done?finalText():explain(s,e);
+  document.getElementById('upd').textContent=done?'':'Ob urini fronti: '+e.ch.join(',  ');
+  const cpi=instr?(cycles/instr).toFixed(2).replace('.',','):'–';
+  document.getElementById('stat').textContent=`urina perioda ${cycles} · ukazov ${instr} · CPI ${cpi}`;
+  document.getElementById('back').disabled=hist.length===0;
+  document.getElementById('next').disabled=done;
+}
+function finalText(){
+  if(sc===0)return `Konec ukaza: PC = 0x${hex(S.PC)} (oznaka loop). jnez je porabil <b>5 urinih period</b>: 2 za prevzem (fetch) in 3 za izvršitev.`;
+  if(sc===1)return `Konec ukaza: PC = 0x${hex(S.PC)}, naslednji ukaz je sw. Tudi brez skoka jnez porabi <b>5 urinih period</b>.`;
+  return `Program je končan: ${instr} ukazov v ${cycles} urinih periodah, CPI = ${(cycles/instr).toFixed(2).replace('.',',')}. V M[0x0010] je 0x${hex(S.mem[16])}.`;
+}
+function step(){
+  if(done)return; hist.push({S,cycles,instr,done});
+  const e=evalStep(S); S=e.n; cycles++; if(S.upc===0)instr++;
+  if(SCEN[sc].stop(S))done=true; render();
+}
+function back(){if(!hist.length)return;const h=hist.pop();S=h.S;cycles=h.cycles;instr=h.instr;done=h.done;render()}
+function reset(i){sc=i;S=SCEN[i].init();hist=[];cycles=0;instr=0;done=false;stopPlay();
+  [0,1,2].forEach(k=>document.getElementById('sc'+k).setAttribute('aria-pressed',k===i));render()}
+let timer=null;
+function stopPlay(){clearInterval(timer);timer=null;document.getElementById('play').textContent='Predvajaj'}
+function play(){if(timer){stopPlay();return}if(done)reset(sc);document.getElementById('play').textContent='Ustavi';
+  timer=setInterval(()=>{step();if(done)stopPlay()},+document.getElementById('spd').value)}
+// tabela mikroprograma
+const mt=document.getElementById('mtab');
+ORDER.forEach(a=>{const m=MICRO[a];const tr=document.createElement('tr');tr.dataset.a=a;
+  tr.innerHTML=`<td class="a">${hex(a,2)}</td><td class="l">${m.lab}</td><td>${m.txt}</td>`;mt.appendChild(tr)});
+document.getElementById('next').onclick=step; document.getElementById('back').onclick=back; document.getElementById('play').onclick=play;
+document.getElementById('spd').onchange=()=>{if(timer){stopPlay();play()}};
+[0,1,2].forEach(k=>document.getElementById('sc'+k).onclick=()=>reset(k));
+document.addEventListener('keydown',ev=>{if(ev.target.tagName==='SELECT')return;
+  if(ev.key==='ArrowRight'){step();ev.preventDefault()} else if(ev.key==='ArrowLeft'){back();ev.preventDefault()} else if(ev.key===' '){play();ev.preventDefault()}});
+const q=(location.hash||'').replace('#','');
+if(q.startsWith('video'))document.body.classList.add('video');
+reset(q.endsWith('ni-skoka')?1:q.endsWith('program')?2:0);
+if(q.startsWith('video')){document.getElementById('spd').value=q.endsWith('program')?'900':'2600';setTimeout(play,1500)}
+</script>
+
+</body></html>
