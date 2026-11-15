@@ -165,9 +165,9 @@ dialog textarea{width:100%;height:50vh;font-family:var(--mono);font-size:12px;ba
     <section class="panel p-stack"><h2 id="t-sklad"></h2><div class="gauge" id="gauge"></div><div class="scroll"><table class="stk" id="stk"></table></div><div class="small" id="t-sklad_opomba"></div></section>
   </div>
 </div>
-<dialog id="dlg"><h2>besedila.js</h2><p class="small" id="dlgInfo"></p><textarea id="dlgText" readonly></textarea><p><button type="button" id="dlgCopy">Kopiraj</button> <button type="button" id="dlgClose">Zapri</button></p></dialog>
-<script src="besedila.js"></script>
-<script src="sledi.js"></script>
+<dialog id="dlg"><h2>V3_sklad_rekurzija_besedila.js</h2><p class="small" id="dlgInfo"></p><textarea id="dlgText" readonly></textarea><p><button type="button" id="dlgCopy">Kopiraj</button> <button type="button" id="dlgClose">Zapri</button></p></dialog>
+<script src="V3_sklad_rekurzija_besedila.js"></script>  <!-- datoteka z besedili -->
+<script src="V3_sklad_rekurzija_sledi.js"></script>  <!-- sledi izvajanja -->
 <script>
 (function(){
 const D=window.SLEDI, S=D.S, RN=['r0','r1','r2','r3','r4','r5','r6','r7','r8','r9','r10','r11','r12','sp','lr','pc'];
@@ -324,9 +324,9 @@ $('notebox').addEventListener('input',()=>{const t=$('notebox').value.trim(); if
   $('note').hidden=!t; $('note').textContent=t; const n=Object.keys(B.opombe).filter(x=>x.startsWith(`${P.key}/${par}/`)).length;
   $('stepno').textContent=`${T('korak')} ${i} / ${V.steps.length-1}`+(n?` · ${T('opomba').toLowerCase()}: ${n}`:'');});
 function exportText(){const o=JSON.parse(JSON.stringify(B)); const keys=Object.keys(o.opombe).sort(); const op={}; keys.forEach(k=>op[k]=o.opombe[k]); o.opombe=op;
-  return `// besedila.js – besedila za stran »Sklad in rekurzija«\n// Urejaj tu (ali na strani: #uredi, »Uredi besedila« in nato »Izvozi besedila.js«).\n// Opombe: kljuc "program/parameter/korak", npr. "fakt/4/21" = Fakulteta, N = 4, korak 21.\n// Razlage: {ukaz} {d} {sp} {n} {cilj} {lr} se nadomestijo z vrednostmi.\nwindow.BESEDILA = ${JSON.stringify(o,null,2)};\n`;}
-$('bExport').onclick=()=>{const txt=exportText(); let info='Datoteko shrani kot besedila.js poleg strani (v repozitoriju zamenjaj obstoječo). ';
-  if(!window.claude) try{const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'text/javascript'})); a.download='besedila.js'; document.body.appendChild(a); a.click(); a.remove(); info+='Prenos se je začel (če ga brskalnik dovoli). ';}catch(e){}
+  return `// V3_sklad_rekurzija_besedila.js – besedila za stran »Sklad in rekurzija«\n// Urejaj tu (ali na strani: #uredi, »Uredi besedila« in nato »Izvozi V3_sklad_rekurzija_besedila.js«).\n// Opombe: kljuc "program/parameter/korak", npr. "fakt/4/21" = Fakulteta, N = 4, korak 21.\n// Razlage: {ukaz} {d} {sp} {n} {cilj} {lr} se nadomestijo z vrednostmi.\nwindow.BESEDILA = ${JSON.stringify(o,null,2)};\n`;}
+$('bExport').onclick=()=>{const txt=exportText(); let info='Datoteko shrani kot V3_sklad_rekurzija_besedila.js poleg strani (v repozitoriju zamenjaj obstoječo). ';
+  if(!window.claude) try{const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'text/javascript'})); a.download='V3_sklad_rekurzija_besedila.js'; document.body.appendChild(a); a.click(); a.remove(); info+='Prenos se je začel (če ga brskalnik dovoli). ';}catch(e){}
   else info+='V pregledovalniku claude.ai prenos ni mogoč: vsebino kopiraj. ';
   $('dlgText').value=txt; $('dlgInfo').textContent=info+'Vsebino lahko tudi kopiraš.'; try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}};
 $('dlgCopy').onclick=()=>{const t=$('dlgText'); navigator.clipboard&&navigator.clipboard.writeText(t.value).catch(()=>{t.select();}); t.select();};

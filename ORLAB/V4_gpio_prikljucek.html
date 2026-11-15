@@ -1,0 +1,653 @@
+<title>GPIO priključek STM32H750</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Postavitev: ena delovna površina. Levo priključek (registrska polja + shema po RM0433), desno korakovnik inicializacije na nivoju bitov. */
+:root {
+  --bg: #eef2f7; --panel: #ffffff; --ink: #14213d; --ink-2: #33415c; --line: #c3cddc; --soft: #e3e9f2;
+  --accent: #1f5fa8; --accent-ink: #ffffff;
+  --hi: #d9480f; --lo: #0b7285; --z: #6741d9; --x: #c2255c;
+  --mask: #ffe3c2; --chg: #c9f2d3; --sel: #1f5fa8;
+  --led-red: #e03131; --led-green: #2f9e44; --led-off: #d5dbe5;
+  --f-disp: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1420; --panel: #161f30; --ink: #e7edf6; --ink-2: #b8c4d8; --line: #33425c; --soft: #1e2a40;
+  --accent: #7aaef0; --accent-ink: #0e1420;
+  --hi: #ff8a4c; --lo: #3bc9db; --z: #a48bff; --x: #f06595;
+  --mask: #5a3a12; --chg: #1d4a2c; --sel: #7aaef0;
+  --led-red: #ff6b6b; --led-green: #51cf66; --led-off: #3a4760; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1420; --panel: #161f30; --ink: #e7edf6; --ink-2: #b8c4d8; --line: #33425c; --soft: #1e2a40;
+  --accent: #7aaef0; --accent-ink: #0e1420;
+  --hi: #ff8a4c; --lo: #3bc9db; --z: #a48bff; --x: #f06595;
+  --mask: #5a3a12; --chg: #1d4a2c; --sel: #7aaef0;
+  --led-red: #ff6b6b; --led-green: #51cf66; --led-off: #3a4760; color-scheme: dark }
+
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.4;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 10px; box-sizing: border-box; }
+*, *::before, *::after { box-sizing: inherit; }
+button, select { font: inherit; color: inherit; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-bottom: 8px; }
+.top h1 { font-family: var(--f-disp); font-weight: 700; font-size: 22px; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+.top .sub { color: var(--ink-2); font-size: 13px; }
+.legend { margin-left: auto; display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+
+.work { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 1100px) { .work { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.ph { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.ph h2 { font-family: var(--f-disp); font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .02em; text-transform: uppercase; }
+.ph .grow { flex: 1; }
+select { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
+
+/* registrska polja priključka */
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+@media (max-width: 560px) { .fields { grid-template-columns: minmax(0, 1fr); } }
+.field { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 6px; }
+.field .nm { font-family: var(--f-mono); font-size: 12px; font-weight: 600; }
+.field .nm small { display: block; font-weight: 400; color: var(--ink-2); font-family: var(--f-body); font-size: 11px; }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; }
+.seg button { border: 1px solid var(--line); background: var(--soft); border-radius: 4px; padding: 2px 6px; cursor: pointer; font-size: 12px; white-space: nowrap; }
+.seg button b { font-family: var(--f-mono); font-weight: 600; margin-right: 3px; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.seg button:disabled { cursor: default; opacity: .9; }
+.readout { font-family: var(--f-mono); font-weight: 600; padding: 2px 8px; border-radius: 4px; background: var(--soft); border: 1px solid var(--line); display: inline-block; }
+
+.schema { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.schema svg { width: 100%; height: auto; display: block; }
+svg text { font-family: var(--f-body); fill: var(--ink); }
+svg .mono { font-family: var(--f-mono); }
+svg .lbl { font-size: 12px; fill: var(--ink-2); }
+svg .t { font-size: 13px; }
+svg .box { fill: var(--panel); stroke: var(--ink); stroke-width: 1.4; }
+svg .boxa { fill: var(--soft); stroke: var(--ink); stroke-width: 1.4; }
+svg .w { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+svg .rail { stroke: var(--ink); stroke-width: 3; }
+.lvl-1 { stroke: var(--hi) !important; }
+.lvl-0 { stroke: var(--lo) !important; }
+.lvl-z { stroke: var(--z) !important; stroke-dasharray: 6 5; }
+.lvl-x { stroke: var(--x) !important; stroke-dasharray: 2 4; }
+.lvl-m { stroke: var(--hi) !important; stroke-dasharray: 10 4 2 4; opacity: .8; }
+svg .net { fill: none; stroke-width: 3.2; }
+svg .dev .body { fill: var(--panel); stroke: var(--ink); stroke-width: 1.4; transition: fill .15s; }
+svg .dev.on .body { fill: var(--accent); }
+svg .dev.on text { fill: var(--accent-ink); }
+svg .sw { stroke: var(--ink); stroke-width: 2; fill: none; transition: transform .15s; }
+svg .flow { stroke: var(--hi); stroke-width: 2.4; fill: none; stroke-dasharray: 4 8; opacity: 0; }
+svg .flow.on { opacity: 1; animation: tok 0.9s linear infinite; }
+@keyframes tok { to { stroke-dashoffset: -24; } }
+@media (prefers-reduced-motion: reduce) { svg .flow.on { animation: none; } }
+svg .badge rect { stroke-width: 1.4; }
+svg .ledbody { stroke: var(--ink); stroke-width: 1.4; }
+
+.state { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 6px; }
+.chip { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; border: 1.5px solid; }
+.chip.c1 { color: var(--hi); border-color: var(--hi); } .chip.c0 { color: var(--lo); border-color: var(--lo); }
+.chip.cz { color: var(--z); border-color: var(--z); } .chip.cm { color: var(--hi); border-color: var(--hi); border-style: dashed; } .chip.cx { color: var(--x); border-color: var(--x); }
+.why { margin: 6px 0 0; color: var(--ink); font-size: 13px; max-width: 80ch; }
+.btnrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.btn { border: 1px solid var(--accent); background: var(--panel); color: var(--accent); border-radius: 5px; padding: 3px 10px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.btn.solid { background: var(--accent); color: var(--accent-ink); }
+.btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.btn:disabled { opacity: .45; cursor: default; }
+
+/* korakovnik */
+.code { font-family: var(--f-mono); font-size: 12.5px; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 4px 0; max-height: 300px; overflow: auto; }
+.code div { padding: 1px 10px 1px 6px; display: grid; grid-template-columns: 24px minmax(0, max-content) minmax(0, 1fr); gap: 8px; cursor: pointer; white-space: pre; }
+.code div .n { color: var(--ink-2); text-align: right; }
+.code div .c { color: var(--ink-2); white-space: normal; }
+.code div.done { color: var(--ink); }
+.code div.cur { background: var(--accent); color: var(--accent-ink); }
+.code div.cur .n, .code div.cur .c { color: var(--accent-ink); }
+.code div.next { outline: 1.5px dashed var(--accent); outline-offset: -2px; }
+.note { margin: 8px 0; padding: 8px 10px; border-left: 4px solid var(--accent); background: var(--soft); border-radius: 0 6px 6px 0; font-size: 13.5px; min-height: 3.2em; }
+.note b { font-family: var(--f-mono); }
+.regs { display: grid; gap: 8px; }
+.reg { min-width: 0; }
+.reg .rh { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; margin-bottom: 2px; }
+.reg .rh .rn { font-family: var(--f-mono); font-weight: 600; font-size: 13px; }
+.reg .rh .rv { font-family: var(--f-mono); font-weight: 600; }
+.reg .rh .ra { color: var(--ink-2); font-family: var(--f-mono); font-size: 12px; }
+.reg .rh .op { color: var(--ink-2); }
+.gridwrap { overflow-x: auto; }
+.bits { display: grid; grid-template-columns: repeat(32, minmax(15px, 1fr)); column-gap: 0; min-width: 520px; font-family: var(--f-mono); }
+.bits .bn { font-size: 9.5px; text-align: center; color: var(--ink-2); }
+.bits .b { text-align: center; font-size: 12.5px; font-weight: 500; border: 1px solid var(--line); border-left-width: 0; padding: 1px 0; background: var(--panel); }
+.bits .b.first { border-left-width: 1px; }
+.bits .b.nib { border-left: 2px solid var(--ink-2); }
+.bits .b.m { background: var(--mask); }
+.bits .b.ch { box-shadow: inset 0 0 0 2px var(--led-green); }
+.bits .b.f { border-top: 3px solid var(--sel); border-bottom: 3px solid var(--sel); }
+.bits .fl { font-size: 10px; text-align: center; color: var(--ink); border-left: 1px solid var(--line); background: var(--soft); white-space: nowrap; overflow: hidden; }
+.bits .fl.f { background: var(--sel); color: var(--accent-ink); font-weight: 600; }
+.bits .fl.res { color: var(--ink-2); }
+.foot { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+.foot b { color: var(--ink); }
+</style>
+
+<div class="top">
+  <h1 data-t="ui.naslov"></h1>
+  <span class="sub" data-t="ui.podnaslov"></span>
+  <span class="legend" aria-label="Legenda nivojev">
+    <span><i style="border-color:var(--hi)"></i><span data-t="ui.legenda1"></span></span>
+    <span><i style="border-color:var(--lo)"></i><span data-t="ui.legenda0"></span></span>
+    <span><i style="border-color:var(--z);border-top-style:dashed"></i><span data-t="ui.legendaZ"></span></span>
+    <span><i style="border-color:var(--x);border-top-style:dotted"></i><span data-t="ui.legendaX"></span></span>
+    <span><i style="border-color:var(--hi);border-top-style:dashed"></i><span data-t="ui.legendaM"></span></span>
+  </span>
+  <button class="btn" id="btnTheme" type="button" aria-pressed="false"></button>
+</div>
+
+<div class="work">
+  <section class="panel" aria-label="Priključek">
+    <div class="ph">
+      <h2 data-t="ui.prikljucek"></h2>
+      <label><span data-t="ui.vrata"></span> <select id="selPort"><option value="C">GPIOC</option><option value="I">GPIOI</option><option value="J">GPIOJ</option></select></label>
+      <label><span data-t="ui.pin"></span> <select id="selPin"></select></label>
+      <span class="grow"></span>
+      <span id="extName" class="sub"></span>
+    </div>
+    <div class="fields" id="fields"></div>
+    <div class="schema">
+      <svg id="svg" viewBox="0 0 900 430" role="img" aria-label="Shema priključka GPIO">
+        <!-- tirnici -->
+        <line class="rail" x1="380" y1="34" x2="890" y2="34"/>
+        <text x="384" y="26" class="lbl" data-t="shema.vdd"></text>
+        <line class="rail" x1="380" y1="412" x2="720" y2="412"/>
+        <text x="384" y="426" class="lbl" data-t="shema.gnd"></text>
+        <!-- BSRR, ODR -->
+        <g><rect class="boxa" x="14" y="30" width="150" height="44" rx="4"/>
+          <text x="22" y="48" class="t mono" font-weight="600">BSRR</text>
+          <text x="22" y="66" class="lbl" id="tBsrr"></text></g>
+        <path class="w" d="M89 74 V92"/><path class="w" d="M84 86 L89 92 L94 86"/>
+        <g><rect class="box" x="14" y="92" width="150" height="44" rx="4"/>
+          <text x="22" y="110" class="t mono" font-weight="600">ODR</text>
+          <text x="22" y="128" class="lbl mono" id="tOdr">ODRy = 0</text></g>
+        <path id="nOdr" class="net" d="M164 114 H216"/>
+        <!-- izhodni krmilnik -->
+        <g><rect class="box" x="216" y="70" width="150" height="96" rx="4"/>
+          <text x="230" y="90" class="t" font-weight="600" data-t="shema.krmilnik"></text>
+          <text x="230" y="110" class="lbl mono" id="tMode">MODER = 11</text>
+          <text x="230" y="128" class="lbl mono" id="tOt">OTYPER = 0</text>
+          <text x="230" y="146" class="lbl" id="tDrv">gonilnik izklopljen</text></g>
+        <path id="gP" class="w" d="M366 92 H404"/>
+        <path id="gN" class="w" d="M366 150 H384 V320 H404"/>
+        <!-- P-MOS / N-MOS -->
+        <path class="w" d="M440 34 V70"/><path class="w" d="M440 118 V212"/>
+        <g id="pmos" class="dev"><rect class="body" x="404" y="70" width="72" height="48" rx="5"/>
+          <text x="440" y="90" text-anchor="middle" class="t" font-weight="600" data-t="shema.pmos"></text>
+          <text x="440" y="108" text-anchor="middle" class="lbl st" id="tP">izklop</text></g>
+        <path class="w" d="M440 228 V296"/><path class="w" d="M440 344 V412"/>
+        <g id="nmos" class="dev"><rect class="body" x="404" y="296" width="72" height="48" rx="5"/>
+          <text x="440" y="316" text-anchor="middle" class="t" font-weight="600" data-t="shema.nmos"></text>
+          <text x="440" y="334" text-anchor="middle" class="lbl st" id="tN">izklop</text></g>
+        <text x="220" y="186" class="lbl" id="tSpeed" data-t="shema.speed"></text>
+        <!-- vozlišče priključka -->
+        <path id="nPad" class="net" d="M440 220 H720"/>
+        <circle cx="440" cy="220" r="3.5" fill="var(--ink)"/>
+        <!-- pull-up -->
+        <path class="w" d="M590 34 V58"/>
+        <g id="swU"><circle cx="590" cy="58" r="3" fill="var(--ink)"/><line id="swUl" class="sw" x1="590" y1="58" x2="590" y2="88"/></g>
+        <circle cx="590" cy="90" r="3" fill="var(--ink)"/>
+        <path class="w" d="M590 90 V104 l-8 5 l16 8 l-16 8 l16 8 l-16 8 l16 8 l-8 5 V220"/>
+        <text x="604" y="78" class="lbl" id="tPu">pull-up izklop</text>
+        <text x="604" y="128" class="lbl" data-t="shema.upor"></text>
+        <!-- pull-down -->
+        <path class="w" d="M590 220 V250 l-8 5 l16 8 l-16 8 l16 8 l-16 8 l16 8 l-8 5 V320"/>
+        <circle cx="590" cy="322" r="3" fill="var(--ink)"/>
+        <g id="swD"><line id="swDl" class="sw" x1="590" y1="352" x2="590" y2="322"/><circle cx="590" cy="352" r="3" fill="var(--ink)"/></g>
+        <path class="w" d="M590 352 V412"/>
+        <text x="604" y="344" class="lbl" id="tPd">pull-down izklop</text>
+        <text x="604" y="274" class="lbl" data-t="shema.upor"></text>
+        <circle cx="590" cy="220" r="3.5" fill="var(--ink)"/>
+        <!-- vhod: Schmitt -> IDR -->
+        <circle cx="520" cy="220" r="3.5" fill="var(--ink)"/>
+        <path id="nIn" class="net" d="M520 220 V380 H300"/>
+        <g id="schmitt" class="dev"><path class="body" d="M300 360 L300 400 L262 380 Z"/></g>
+        <text x="218" y="352" class="lbl" id="tSch">Schmitt izklopljen</text>
+        <path id="nIdr" class="net" d="M262 380 H164"/>
+        <g><rect class="box" x="14" y="358" width="150" height="44" rx="4"/>
+          <text x="22" y="376" class="t mono" font-weight="600">IDR</text>
+          <text x="22" y="394" class="lbl mono" id="tIdr">IDRy = 0</text></g>
+        <text x="172" y="372" class="lbl" data-t="shema.vzorcenje"></text>
+        <!-- analogno -->
+        <circle cx="660" cy="220" r="3.5" fill="var(--ink)"/>
+        <path class="w" d="M660 220 V262"/>
+        <g id="swA"><circle cx="660" cy="262" r="3" fill="var(--ink)"/><line id="swAl" class="sw" x1="660" y1="262" x2="660" y2="292"/></g>
+        <circle cx="660" cy="294" r="3" fill="var(--ink)"/>
+        <path class="w" d="M660 294 V312"/>
+        <text x="660" y="328" text-anchor="middle" class="lbl" data-t="shema.adc"></text>
+        <!-- nogica -->
+        <rect x="720" y="204" width="34" height="32" rx="3" fill="var(--soft)" stroke="var(--ink)" stroke-width="1.6"/>
+        <text x="737" y="198" text-anchor="middle" class="t mono" font-weight="600" id="tPadName">PI13</text>
+        <g class="badge" id="padBadge"><rect x="711" y="244" width="52" height="22" rx="11" fill="var(--panel)"/><text x="737" y="260" text-anchor="middle" class="t" font-weight="700" id="tPadLvl">?</text></g>
+        <text x="706" y="146" class="lbl" text-anchor="end" data-t="shema.cip"></text><text x="718" y="146" class="lbl" data-t="shema.plosca"></text>
+        <line x1="712" y1="150" x2="712" y2="300" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <!-- zunanje vezje -->
+        <path id="nExt" class="net" d="M754 220 H800"/>
+        <g id="extLed">
+          <path class="w" d="M800 220 V196"/>
+          <polygon class="ledbody" id="ledTri" points="788,176 812,176 800,196" fill="var(--led-off)"/>
+          <line x1="786" y1="196" x2="814" y2="196" stroke="var(--ink)" stroke-width="1.6"/>
+          <path class="w" d="M800 176 V164 l-7 -4 l14 -7 l-14 -7 l14 -7 l-14 -7 l7 -4 V34"/>
+          <text x="818" y="190" class="lbl" id="tLed">LED</text>
+          <text x="818" y="150" class="lbl" data-t="shema.r"></text>
+          <path class="flow" id="flowLed" d="M800 40 V214 M790 220 H760"/>
+        </g>
+        <g id="extBtn">
+          <path class="w" d="M800 220 V178"/>
+          <circle cx="800" cy="176" r="3" fill="var(--ink)"/>
+          <line id="btnSw" class="sw" x1="800" y1="146" x2="812" y2="174"/>
+          <circle cx="800" cy="146" r="3" fill="var(--ink)"/>
+          <path class="w" d="M800 146 V34"/>
+          <text x="818" y="166" class="lbl" data-t="shema.tipka"></text>
+          <path class="w" d="M800 220 V262 l-7 4 l14 7 l-14 7 l14 7 l-14 7 l7 4 V320"/>
+          <line x1="788" y1="320" x2="812" y2="320" stroke="var(--ink)" stroke-width="2"/>
+          <text x="818" y="290" class="lbl" data-t="shema.rZunaj"></text>
+          <text x="818" y="334" class="lbl" data-t="shema.gnd"></text>
+        </g>
+        <g id="extOpen"><text x="770" y="214" class="lbl" data-t="shema.nepovezan"></text></g>
+      </svg>
+    </div>
+    <div class="state">
+      <span class="chip" id="chipLvl">nivo</span>
+      <span class="chip" id="chipIdr">IDR</span>
+      <span class="btnrow" id="btnRow" hidden>
+        <button class="btn" id="btnHold" type="button" data-t="ui.drziTipko"></button>
+        <button class="btn" id="btnLatch" type="button" aria-pressed="false" data-t="ui.tipkaPritisnjena"></button>
+      </span>
+    </div>
+    <p class="why" id="why"></p>
+  </section>
+
+  <section class="panel" aria-label="Inicializacija po korakih">
+    <div class="ph">
+      <h2 data-t="ui.inicializacija"></h2>
+      <select id="selScen" aria-label="Primer"></select>
+      <span class="grow"></span>
+      <span class="btnrow">
+        <button class="btn" id="bReset" type="button" data-t="ui.reset"></button>
+        <button class="btn" id="bPrev" type="button" data-t="ui.nazaj"></button>
+        <button class="btn solid" id="bNext" type="button" data-t="ui.naprej"></button>
+      </span>
+    </div>
+    <div class="code" id="code"></div>
+    <div class="note" id="note"></div>
+    <div class="regs">
+      <div class="reg" id="regCpu"></div>
+      <div class="reg" id="regMem"></div>
+    </div>
+    <p class="foot" id="foot"></p>
+  </section>
+</div>
+
+<script src="V4_gpio_prikljucek_besedila.js"></script>  <!-- datoteka z besedili -->
+<script>
+const BESEDILA = window.BESEDILA;
+const fmt = (s, o) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
+const T = p => p.split('.').reduce((o, k) => o[k], BESEDILA);
+
+/* ======================= model ======================= */
+const SYM = { RCC_AHB4ENR: 0x580244E0, GPIOC_BASE: 0x58020800, GPIOI_BASE: 0x58022000, GPIOJ_BASE: 0x58022400,
+  GPIOx_MODER: 0x00, GPIOx_OTYPER: 0x04, GPIOx_OSPEEDR: 0x08, GPIOx_PUPDR: 0x0C, GPIOx_IDR: 0x10, GPIOx_ODR: 0x14, GPIOx_BSRR: 0x18 };
+const PORTS = { C: { base: 0x58020800, en: 2 }, I: { base: 0x58022000, en: 8 }, J: { base: 0x58022400, en: 9 } };
+const REGOFF = { 0x00: 'MODER', 0x04: 'OTYPER', 0x08: 'OSPEEDR', 0x0C: 'PUPDR', 0x10: 'IDR', 0x14: 'ODR', 0x18: 'BSRR' };
+const EXT = { C13: 'btn', I13: 'led_r', J2: 'led_g' };
+const u = v => v >>> 0;
+const hex = v => '0x' + u(v).toString(16).toUpperCase().padStart(8, '0');
+
+let S;
+function resetState() {
+  S = { rcc: 0, p: {}, cpu: { r5: 0, r6: 0 }, rnd: {}, focus: null };
+  for (const k in PORTS) S.p[k] = { MODER: 0xFFFFFFFF, OTYPER: 0, OSPEEDR: 0, PUPDR: 0, ODR: 0, BSRR: 0 };
+}
+let pressed = false, held = false;
+const btnDown = () => pressed || held;
+
+function pinEval(port, y) {
+  const r = S.p[port], clk = (S.rcc >> PORTS[port].en) & 1;
+  const mode = (r.MODER >>> (2 * y)) & 3, ot = (r.OTYPER >> y) & 1, pupd = (r.PUPDR >>> (2 * y)) & 3, odr = (r.ODR >> y) & 1;
+  const izhod = mode === 1, analog = mode === 3, af = mode === 2;
+  const nOn = izhod && odr === 0, pOn = izhod && odr === 1 && ot === 0, g = nOn || pOn;
+  const pu = !analog && pupd === 1, pd = !analog && pupd === 2;
+  const ext = EXT[port + y] || 'none';
+  let xd = false, xv = 0, xu = false, xp = false;
+  if (ext === 'btn') { xp = true; if (btnDown()) { xd = true; xv = 1; } }
+  const wu = pu || xu, wd = pd || xp;
+  const konf = g && xd && odr !== xv, strong = g || xd, wdef = wu !== wd;
+  const led = ext === 'led_r' || ext === 'led_g';
+  let lvl, weak = false;
+  if (strong) lvl = konf ? 'X' : String(g ? odr : xv);
+  else if (wu && !wd) { lvl = '1'; weak = true; }
+  else if (led) { lvl = 'M'; weak = true; }     // LED + upor proti VDD: vmesna napetost, ne plava
+  else if (wdef) { lvl = '0'; weak = true; }
+  else lvl = 'Z';
+  let idr;
+  if (!clk) idr = 0; else if (analog) idr = 0;
+  else if (lvl === '1') idr = 1; else if (lvl === '0') idr = 0;
+  else { const k = port + y; if (!(k in S.rnd)) S.rnd[k] = Math.random() < .5 ? 1 : 0; idr = S.rnd[k]; }
+  const unk = clk && !analog && (lvl === 'Z' || lvl === 'X' || lvl === 'M');
+  return { mode, ot, pupd, odr, izhod, analog, af, nOn, pOn, g, pu, pd, ext, led, xd, konf, strong, weak, lvl, idr, unk, clk };
+}
+function readIdr(port) { let v = 0; for (let y = 0; y < 16; y++) v |= pinEval(port, y).idr << y; return u(v); }
+function memRead(a) {
+  if (a === SYM.RCC_AHB4ENR) return S.rcc;
+  for (const k in PORTS) { const off = a - PORTS[k].base; if (off >= 0 && off < 0x400) {
+    if (!((S.rcc >> PORTS[k].en) & 1)) return 0;
+    const n = REGOFF[off]; if (!n || n === 'BSRR') return 0; if (n === 'IDR') return readIdr(k); return u(S.p[k][n]); } }
+  return 0;
+}
+function memWrite(a, v) {
+  v = u(v);
+  if (a === SYM.RCC_AHB4ENR) { S.rcc = v & 0x7FF; return true; }
+  for (const k in PORTS) { const off = a - PORTS[k].base; if (off >= 0 && off < 0x400) {
+    if (!((S.rcc >> PORTS[k].en) & 1)) return false;
+    const n = REGOFF[off], r = S.p[k];
+    if (n === 'BSRR') { r.BSRR = v; r.ODR = ((r.ODR & ~(v >>> 16)) | v) & 0xFFFF; }
+    else if (n === 'OTYPER' || n === 'ODR') r[n] = v & 0xFFFF;
+    else if (n && n !== 'IDR') r[n] = v;
+    return true; } }
+  return false;
+}
+function regInfo(a) {
+  if (a === SYM.RCC_AHB4ENR) return { name: 'RCC_AHB4ENR', kind: 'rcc', port: null };
+  for (const k in PORTS) { const off = a - PORTS[k].base; if (off >= 0 && off < 0x400 && REGOFF[off]) {
+    const n = REGOFF[off]; return { name: 'GPIO' + k + '_' + n, reg: n, port: k,
+      kind: (n === 'MODER' || n === 'OSPEEDR' || n === 'PUPDR') ? 'pin2' : n === 'BSRR' ? 'bsrr' : 'pin1' }; } }
+  return { name: hex(a), kind: 'plain' };
+}
+
+/* ======================= ukazi ======================= */
+function evalExpr(e) {
+  let t = e.replace(/\b0b([01]+)\b/g, (m, b) => String(parseInt(b, 2))).replace(/\b0x([0-9a-fA-F]+)\b/g, (m, h) => String(parseInt(h, 16)));
+  t = t.replace(/\b[A-Za-z_]\w*\b/g, m => { if (!(m in SYM)) throw Error('neznan simbol ' + m); return String(SYM[m]); });
+  if (!/^[\d\s()<>+*|&-]+$/.test(t)) throw Error('izraz ' + e);
+  return u(Function('return (' + t + ')')());
+}
+function parse(line) {
+  let m;
+  if ((m = line.match(/^ldr\s+(r\d+),\s*=(\w+)$/))) return { op: 'ldi', rd: m[1], v: evalExpr(m[2]) };
+  if ((m = line.match(/^(ldr|str)\s+(r\d+),\s*\[(r\d+)(?:,\s*#(\w+))?\]$/))) return { op: m[1], rd: m[2], rn: m[3], off: m[4] ? evalExpr(m[4]) : 0 };
+  if ((m = line.match(/^(orr|bic|and|lsr)\s+(r\d+),\s*(r\d+),\s*#(.+)$/))) return { op: m[1], rd: m[2], rn: m[3], v: evalExpr(m[4]) };
+  if ((m = line.match(/^mov\s+(r\d+),\s*#(.+)$/))) return { op: 'mov', rd: m[1], v: evalExpr(m[2]) };
+  throw Error('ukaz ' + line);
+}
+function exec(ins) {
+  const c = S.cpu, before = c[ins.rd]; let info = { rd: ins.rd, before, mask: 0, mem: null };
+  switch (ins.op) {
+    case 'ldi': c[ins.rd] = ins.v; S.focus = ins.v; break;
+    case 'mov': c[ins.rd] = ins.v; info.mask = ins.v; break;
+    case 'orr': c[ins.rd] = u(c[ins.rn] | ins.v); info.mask = ins.v; break;
+    case 'bic': c[ins.rd] = u(c[ins.rn] & ~ins.v); info.mask = ins.v; break;
+    case 'and': c[ins.rd] = u(c[ins.rn] & ins.v); info.mask = u(~ins.v); break;
+    case 'lsr': c[ins.rd] = u(c[ins.rn] >>> ins.v); break;
+    case 'ldr': { const a = u(c[ins.rn] + ins.off); S.focus = a; c[ins.rd] = memRead(a); info.mem = { a, kind: 'R', before: memRead(a), after: memRead(a) }; break; }
+    case 'str': { const a = u(c[ins.rn] + ins.off), ri = regInfo(a); S.focus = a;
+      const b = ri.kind === 'bsrr' ? 0 : memRead(a); const ok = memWrite(a, c[ins.rd]);
+      info.mem = { a, kind: 'W', before: b, after: ri.kind === 'bsrr' ? c[ins.rd] : memRead(a), ok };
+      if (ri.kind === 'bsrr') info.mem.odrAfter = S.p[ri.port].ODR; break; }
+  }
+  info.after = c[ins.rd];
+  return info;
+}
+
+/* ======================= stanje vmesnika ======================= */
+let scen = 'I13', step = 0, view = { port: 'I', pin: 13 }, lastInfo = null;
+const $ = id => document.getElementById(id);
+function steps() { return BESEDILA.scen[scen].koraki; }
+function replay(n) {
+  resetState(); lastInfo = null;
+  const ks = steps();
+  for (let i = 0; i < n; i++) lastInfo = Object.assign(exec(parse(ks[i][0])), { idx: i });
+  step = n;
+}
+
+/* --- polja priključka --- */
+const FIELD_DEF = [
+  { reg: 'MODER', w: 2 }, { reg: 'OTYPER', w: 1 }, { reg: 'PUPDR', w: 2 }, { reg: 'OSPEEDR', w: 2 }, { reg: 'ODR', w: 1 },
+  { reg: 'BSRR', w: 0, nm: 'BSRR' },
+  { reg: 'RCC', w: 1, nm: 'RCC_AHB4ENR' },
+  { reg: 'IDR', w: 0, nm: 'IDR' }
+];
+function buildFields() {
+  const f = $('fields'); f.innerHTML = '';
+  for (const d of FIELD_DEF) {
+    const row = document.createElement('div'); row.className = 'field';
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.dataset.reg = d.reg; row.appendChild(nm);
+    const seg = document.createElement('div'); seg.className = 'seg'; row.appendChild(seg);
+    if (d.reg === 'BSRR') {
+      for (const [lab, hi] of [[BESEDILA.polja.bs, 0], [BESEDILA.polja.br, 16]]) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = lab;
+        b.onclick = () => { const port = view.port, ok = memWrite(PORTS[port].base + 0x18, 1 << (view.pin + hi)); manual(ok); }; seg.appendChild(b);
+      }
+    } else if (d.reg === 'IDR') {
+      const s = document.createElement('span'); s.className = 'readout'; s.id = 'roIdr'; seg.appendChild(s);
+    } else if (d.reg === 'RCC') {
+      for (const [v, lab] of [['0', BESEDILA.polja.rcc[0]], ['1', BESEDILA.polja.rcc[1]]]) {
+        const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<b>' + v + '</b>' + lab; b.dataset.v = v;
+        b.onclick = () => { const bit = PORTS[view.port].en; S.rcc = v === '1' ? (S.rcc | (1 << bit)) : (S.rcc & ~(1 << bit)); manual(true); };
+        seg.appendChild(b);
+      }
+    } else {
+      for (const [i, lab] of BESEDILA.polja[d.reg].entries()) {
+        const v = i.toString(2).padStart(d.w, '0');
+        const b = document.createElement('button'); b.type = 'button'; b.innerHTML = '<b>' + v + '</b>' + lab; b.dataset.v = v;
+        b.onclick = () => {
+          const port = view.port, y = view.pin, r = S.p[port], sh = d.w * y, m = ((1 << d.w) - 1) << sh;
+          const nv = u((r[d.reg] & ~m) | (parseInt(v, 2) << sh));
+          manual(memWrite(PORTS[port].base + { MODER: 0, OTYPER: 4, OSPEEDR: 8, PUPDR: 12, ODR: 0x14 }[d.reg], nv));
+        };
+        seg.appendChild(b);
+      }
+    }
+    f.appendChild(row);
+  }
+}
+function manual(ok) {
+  lastInfo = { manual: true, ok };
+  render();
+}
+
+/* --- bitna mreža --- */
+function bitGrid(val, kind, opt) {
+  opt = opt || {};
+  const pin = opt.pin, mask = opt.mask || 0, before = opt.before, wrap = document.createElement('div'); wrap.className = 'gridwrap';
+  const g = document.createElement('div'); g.className = 'bits';
+  for (let b = 31; b >= 0; b--) { const d = document.createElement('div'); d.className = 'bn'; d.textContent = b; g.appendChild(d); }
+  for (let b = 31; b >= 0; b--) {
+    const d = document.createElement('div'); let c = 'b';
+    if (b === 31) c += ' first'; else if (b % 4 === 3) c += ' nib';
+    if ((mask >>> b) & 1) c += ' m';
+    if (before !== undefined && (((before ^ val) >>> b) & 1)) c += ' ch';
+    if (pin !== undefined && pin !== null && ((kind === 'pin2' && (b >> 1) === pin) || (kind === 'pin1' && b === pin) || (kind === 'bsrr' && (b === pin || b === pin + 16)) || (kind === 'rcc' && b === opt.enbit))) c += ' f';
+    d.className = c; d.textContent = (val >>> b) & 1; g.appendChild(d);
+  }
+  const lab = (txt, span, cls) => { const d = document.createElement('div'); d.className = 'fl' + (cls ? ' ' + cls : ''); d.style.gridColumn = 'span ' + span; d.textContent = txt; g.appendChild(d); };
+  if (kind === 'pin2') for (let p = 15; p >= 0; p--) lab(String(p), 2, p === pin ? 'f' : '');
+  else if (kind === 'pin1') { lab(BESEDILA.polja.rezervirano, 16, 'res'); for (let p = 15; p >= 0; p--) lab(String(p), 1, p === pin ? 'f' : ''); }
+  else if (kind === 'bsrr') { for (let p = 15; p >= 0; p--) lab('R' + p, 1, p === pin ? 'f' : ''); for (let p = 15; p >= 0; p--) lab('S' + p, 1, p === pin ? 'f' : ''); }
+  else if (kind === 'rcc') { lab('', 21, 'res'); for (let p = 10; p >= 0; p--) lab('ABCDEFGHIJK'[p], 1, p === opt.enbit ? 'f' : ''); }
+  wrap.appendChild(g); return wrap;
+}
+function regBlock(el, title, addr, val, extra, grid) {
+  el.innerHTML = '';
+  const h = document.createElement('div'); h.className = 'rh';
+  h.innerHTML = '<span class="rn">' + title + '</span>' + (addr ? '<span class="ra">' + addr + '</span>' : '') + '<span class="rv">' + hex(val) + '</span>' + (extra ? '<span class="op">' + extra + '</span>' : '');
+  el.appendChild(h); el.appendChild(grid);
+}
+
+/* --- risanje --- */
+const LV = { '1': 'lvl-1', '0': 'lvl-0', 'Z': 'lvl-z', 'X': 'lvl-x', 'M': 'lvl-m' };
+function setNet(id, l) { const e = $(id); e.classList.remove('lvl-1', 'lvl-0', 'lvl-z', 'lvl-x', 'lvl-m'); if (l) e.classList.add(LV[l]); e.style.stroke = l ? '' : 'var(--ink)'; }
+function render() {
+  const port = view.port, y = view.pin, r = S.p[port], st = pinEval(port, y);
+  $('selPort').value = port; $('selPin').value = String(y);
+  const ext = st.ext;
+  $('extName').textContent = 'P' + port + y + ': ' + BESEDILA.zunanje[ext];
+  $('tPadName').textContent = 'P' + port + y;
+  // polja
+  for (const row of $('fields').children) {
+    const nmEl = row.querySelector('.nm'), reg = nmEl.dataset.reg, d = FIELD_DEF.find(x => x.reg === reg);
+    const P = BESEDILA.polja;
+    if (reg === 'RCC') { nmEl.innerHTML = 'RCC_AHB4ENR<small>' + fmt(P.rccOpis, { n: PORTS[port].en, port }) + '</small>';
+      row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(st.clk)))); continue; }
+    if (reg === 'BSRR') { nmEl.innerHTML = 'BSRR<small>' + fmt(P.bitaBsrr, { a: y + 16, b: y }) + '</small>'; continue; }
+    if (reg === 'IDR') { nmEl.innerHTML = 'IDR' + y + '<small>' + P.samoBranje + '</small>'; $('roIdr').textContent = st.unk ? fmt(P.nedoloceno, { v: st.idr }) : String(st.idr); continue; }
+    const v = (r[reg] >>> (d.w * y)) & ((1 << d.w) - 1);
+    nmEl.innerHTML = reg + y + '<small>' + (d.w === 2 ? fmt(P.bita, { a: 2 * y + 1, b: 2 * y }) : fmt(P.bit, { n: y })) + '</small>';
+    row.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(parseInt(b.dataset.v, 2) === v)));
+  }
+  // shema
+  $('tOdr').textContent = 'ODR' + y + ' = ' + st.odr;
+  $('tMode').textContent = 'MODER' + y + ' = ' + st.mode.toString(2).padStart(2, '0');
+  $('tOt').textContent = 'OTYPER' + y + ' = ' + st.ot + (st.ot ? ' (OD)' : ' (PP)');
+  const SH = BESEDILA.shema;
+  $('tBsrr').textContent = fmt(SH.bsrrOpis, { y });
+  $('tDrv').textContent = st.izhod ? SH.gonVkl : st.af ? SH.gonAf : SH.gonIzk;
+  setNet('nOdr', String(st.odr));
+  $('pmos').classList.toggle('on', st.pOn); $('nmos').classList.toggle('on', st.nOn);
+  $('tP').textContent = st.pOn ? SH.vklop : SH.izklop; $('tN').textContent = st.nOn ? SH.vklop : SH.izklop;
+  setNet('gP', st.izhod ? (st.pOn ? '1' : '0') : null); setNet('gN', st.izhod ? (st.nOn ? '1' : '0') : null);
+  $('swUl').setAttribute('x2', st.pu ? 590 : 606); $('tPu').textContent = st.pu ? SH.puVkl : SH.puIzk;
+  $('swDl').setAttribute('x2', st.pd ? 590 : 606); $('tPd').textContent = st.pd ? SH.pdVkl : SH.pdIzk;
+  $('swAl').setAttribute('x2', st.analog ? 660 : 676);
+  setNet('nPad', st.lvl); setNet('nExt', st.lvl);
+  setNet('nIn', st.analog ? null : st.lvl);
+  $('schmitt').classList.toggle('on', !st.analog);
+  $('tSch').textContent = st.analog ? SH.schIzk : SH.schVkl;
+  setNet('nIdr', st.clk ? String(st.idr) : null);
+  $('tIdr').textContent = 'IDR' + y + ' = ' + (st.unk ? '?' : st.idr) + (st.clk ? '' : SH.niUre);
+  const lv = [SH.nivo[st.lvl], { '1': 'var(--hi)', '0': 'var(--lo)', 'Z': 'var(--z)', 'X': 'var(--x)', 'M': 'var(--hi)' }[st.lvl]];
+  $('tPadLvl').textContent = lv[0]; $('tPadLvl').style.fill = lv[1]; $('padBadge').querySelector('rect').style.stroke = lv[1];
+  // zunanje vezje
+  $('extLed').style.display = (ext === 'led_r' || ext === 'led_g') ? '' : 'none';
+  $('extBtn').style.display = ext === 'btn' ? '' : 'none';
+  $('extOpen').style.display = ext === 'none' ? '' : 'none';
+  const ledOn = (ext === 'led_r' || ext === 'led_g') && st.lvl === '0' && !st.weak;
+  const ledDim = st.led && st.lvl === 'M' && st.pd;
+  $('ledTri').setAttribute('fill', ledOn ? (ext === 'led_r' ? 'var(--led-red)' : 'var(--led-green)') : 'var(--led-off)');
+  $('ledTri').style.opacity = ledDim ? .55 : 1;
+  $('tLed').textContent = ledOn ? SH.ledSveti : ledDim ? SH.ledKomaj : SH.ledNe;
+  $('flowLed').classList.toggle('on', ledOn);
+  $('btnSw').setAttribute('x1', 800); $('btnSw').setAttribute('y1', 146);
+  $('btnSw').setAttribute('x2', btnDown() ? 800 : 816); $('btnSw').setAttribute('y2', btnDown() ? 174 : 168);
+  $('btnRow').hidden = ext !== 'btn';
+  $('btnLatch').setAttribute('aria-pressed', String(pressed));
+  // povzetek
+  const chip = $('chipLvl'); chip.className = 'chip c' + st.lvl.toLowerCase();
+  chip.textContent = BESEDILA.stanje.nogica + BESEDILA.stanje.nivo[st.lvl] + (st.weak && st.lvl !== 'M' ? BESEDILA.stanje.sibko : '');
+  const ci = $('chipIdr'); ci.className = 'chip ' + (st.unk ? 'cz' : st.idr ? 'c1' : 'c0'); ci.textContent = 'IDR' + y + ' = ' + (st.unk ? '?' : st.idr);
+  $('why').innerHTML = explain(st, port, y);
+  renderStep();
+}
+function explain(st, port, y) {
+  const R = BESEDILA.razlage, o = { P: 'P' + port + y, y, port }, f = k => fmt(R[k], o);
+  if (!st.clk) return f('niUre');
+  let t = '';
+  if (st.analog) t = f('analog');
+  else if (st.izhod && st.nOn) t = f('izhod0');
+  else if (st.izhod && st.pOn) t = f('izhod1');
+  else if (st.izhod) t = f('izhodOd');
+  else if (st.af) t = f('af');
+  else t = f('vhod');
+  if (st.konf) t += f('konflikt');
+  else if (st.lvl === 'Z') t += f('plava');
+  else if (st.lvl === 'M') t += st.pd ? f('ledDelilnik') : f('ledVmes');
+  else if (st.weak) t += st.led ? f('ledPullUp') : f('sibko');
+  if ((st.ext === 'led_r' || st.ext === 'led_g') && st.lvl === '0' && !st.weak) t += f('led');
+  if (st.ext === 'btn' && !st.analog) t += btnDown() ? f('tipkaDa') : f('tipkaNe');
+  return t;
+}
+function renderStep() {
+  const ks = steps(), code = $('code');
+  code.innerHTML = '';
+  ks.forEach((k, i) => {
+    const d = document.createElement('div');
+    d.className = i < step - 1 ? 'done' : i === step - 1 ? 'cur' : i === step ? 'next' : '';
+    d.innerHTML = '<span class="n">' + (i + 1) + '</span><span>' + k[0] + '</span><span class="c">// ' + k[1] + '</span>';
+    d.onclick = () => { replay(i + 1); render(); };
+    code.appendChild(d);
+  });
+  const cur = code.querySelector('.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+  $('bPrev').disabled = step === 0; $('bNext').disabled = step >= ks.length;
+  const note = $('note');
+  if (lastInfo && lastInfo.manual) note.innerHTML = lastInfo.ok ? BESEDILA.sporocila.rocno : BESEDILA.sporocila.rocnoNi;
+  else if (step === 0) note.innerHTML = BESEDILA.korak0;
+  else {
+    const k = ks[step - 1]; let t = k[2] || '';
+    if (lastInfo.mem && lastInfo.mem.kind === 'W' && !lastInfo.mem.ok) t = BESEDILA.sporocila.vpisNi + t;
+    note.innerHTML = '<b>' + k[0] + '</b><br>' + t;
+  }
+  // registri
+  const cpu = $('regCpu'), mem = $('regMem'), port = view.port, pin = view.pin;
+  if (lastInfo && !lastInfo.manual) {
+    const ins = parse(ks[step - 1][0]);
+    const isAddr = ins.op === 'ldi';
+    const OP = BESEDILA.operacije, extra = OP[ins.op];
+    const rd = ins.rd;
+    regBlock(cpu, rd, '', lastInfo.after, extra, bitGrid(lastInfo.after, 'plain', { mask: lastInfo.mask, before: (ins.op === 'str' || isAddr) ? undefined : lastInfo.before }));
+    const fa = lastInfo.mem ? lastInfo.mem.a : S.focus;
+    if (fa != null) {
+      const ri = regInfo(fa);
+      let val = memRead(fa), before, ex = OP.trenutno;
+      if (lastInfo.mem) { val = lastInfo.mem.after; ex = lastInfo.mem.kind === 'R' ? OP.branje : OP.pisanje;
+        if (lastInfo.mem.kind === 'W' && ri.kind !== 'bsrr') before = lastInfo.mem.before; }
+      if (ri.kind === 'bsrr' && lastInfo.mem) ex += OP.odr + '0x' + (lastInfo.mem.odrAfter >>> 0).toString(16).toUpperCase().padStart(4, '0');
+      if (ri.kind === 'bsrr' && !lastInfo.mem) val = 0;
+      const opt = { pin: ri.kind === 'rcc' ? -1 : (ri.port === port ? pin : null), before, enbit: PORTS[port].en };
+      regBlock(mem, ri.name, hex(fa), val, ex, bitGrid(val, ri.kind, opt));
+    } else mem.innerHTML = '';
+  } else {
+    regBlock(cpu, 'r5', '', S.cpu.r5, '', bitGrid(S.cpu.r5, 'plain'));
+    const r = S.p[port];
+    regBlock(mem, 'GPIO' + port + '_MODER', hex(PORTS[port].base), r.MODER, BESEDILA.operacije.trenutno, bitGrid(r.MODER, 'pin2', { pin }));
+  }
+  $('foot').innerHTML = BESEDILA.noga;
+}
+
+/* ======================= tema ======================= */
+function curTheme() { const t = document.documentElement.dataset.theme; return t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+function updTheme() { const d = curTheme() === 'dark'; $('btnTheme').textContent = d ? BESEDILA.ui.svetlo : BESEDILA.ui.temno; $('btnTheme').setAttribute('aria-pressed', String(d)); }
+function setTheme(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('gpio-tema', t); } catch (e) {} updTheme(); }
+
+/* ======================= dogodki ======================= */
+function init() {
+  try { const t = localStorage.getItem('gpio-tema'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
+  updTheme();
+  $('btnTheme').onclick = () => setTheme(curTheme() === 'dark' ? 'light' : 'dark');
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updTheme);
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T(e.dataset.t); });
+  document.title = BESEDILA.ui.naslovStrani;
+  const sp = $('selPin'); for (let i = 0; i < 16; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i; sp.appendChild(o); }
+  const ss = $('selScen'); for (const k in BESEDILA.scen) { const o = document.createElement('option'); o.value = k; o.textContent = BESEDILA.scen[k].ime; ss.appendChild(o); }
+  buildFields();
+  $('selPort').onchange = e => { view.port = e.target.value; render(); };
+  $('selPin').onchange = e => { view.pin = +e.target.value; render(); };
+  ss.onchange = e => { scen = e.target.value; view = { port: scen[0], pin: +scen.slice(1) }; replay(0); render(); };
+  $('bNext').onclick = () => { if (step < steps().length) { replay(step + 1); render(); } };
+  $('bPrev').onclick = () => { if (step > 0) { replay(step - 1); render(); } };
+  $('bReset').onclick = () => { replay(0); render(); };
+  const hb = $('btnHold');
+  const down = e => { e.preventDefault(); held = true; render(); }, up = () => { if (held) { held = false; render(); } };
+  hb.addEventListener('pointerdown', down); hb.addEventListener('pointerup', up); hb.addEventListener('pointerleave', up); hb.addEventListener('pointercancel', up);
+  hb.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') down(e); }); hb.addEventListener('keyup', up);
+  $('btnLatch').onclick = () => { pressed = !pressed; render(); };
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'SELECT') return;
+    if (e.key === 'ArrowRight') { $('bNext').click(); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { $('bPrev').click(); e.preventDefault(); }
+  });
+  replay(0); render();
+}
+init();
+</script>

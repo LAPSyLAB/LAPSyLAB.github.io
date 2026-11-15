@@ -1,5 +1,5 @@
-// besedila.js – besedila za stran »Sklad in rekurzija«
-// Urejaj tu (ali na strani: »Uredi besedila« in nato »Izvozi besedila.js«).
+// V3_sklad_rekurzija_besedila.js – besedila za stran »Sklad in rekurzija«
+// Urejaj tu (ali na strani: »Uredi besedila« in nato »Izvozi V3_sklad_rekurzija_besedila.js«).
 // Opombe: kljuc "program/parameter/korak", npr. "fakt/4/21" = Fakulteta, N = 4, korak 21.
 // Razlage: {ukaz} {d} {sp} {n} {cilj} {lr} se nadomestijo z vrednostmi.
 window.BESEDILA = {
@@ -28,7 +28,7 @@ window.BESEDILA = {
     "hitrost": "Hitrost",
     "uredi": "Uredi besedila",
     "koncaj_urejanje": "Končaj urejanje",
-    "izvozi": "Izvozi besedila.js",
+    "izvozi": "Izvozi V3_sklad_rekurzija_besedila.js",
     "zavrzi": "Zavrzi spremembe",
     "opomba": "Opomba",
     "opomba_prazna": "(ni opombe za ta korak)"
