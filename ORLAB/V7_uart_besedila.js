@@ -105,7 +105,7 @@ window.BESEDILA = {
     okvirNapaka: '<b>Oddajnik in sprejemnik se ne ujemata:</b> oddajnik teče s {fa} baud, sprejemnik pričakuje {fb} baud. Vzorci se pomikajo od sredin bitov; sprejeti znak je napačen. To se zgodi, če je BRR izračunan za 64 MHz, ura pa je drugačna (npr. po SystemClock_Config v projektu CubeMX).',
     prenos: 'Glavni program za vsak znak niza pokliče <b>SEND_UART</b>. Ta piše v <b>TDR</b> le, ko je <b>TXE = 1</b>. Prvi znak gre iz TDR takoj v <b>pomikalni register</b> (TXE spet 1), zato program že po nekaj ukazih zapiše drugi znak. Ta čaka v TDR, dokler pomikalni register ne odda zadnjega bita prvega znaka: med tem zanka <b>SEND_LP</b> prebere ISR {it}-krat. <b>TC = 1</b>, ko je oddan zadnji bit zadnjega znaka. En znak traja {tf} = {cyc} {cn|perioda|periodi|periode|period} CPE.',
     prenosOdmev: 'Program v <b>RECV_UART</b> čaka na <b>RXNE = 1</b> (cel znak je v <b>RDR</b>), z ldr RDR zastavico pobriše in znak z <b>SEND_UART</b> pošlje nazaj. Če program ne prebere RDR, preden prispe naslednji znak, se ta izgubi (<b>ORE</b>). Odmev je mogoč brez izgub, ker oddaja znaka traja enako dolgo kot sprejem.',
-    registri: 'Vsaka zahteva (hitrost, število bitov, pariteta, stop biti, priključka) se preslika v <b>polje</b> registra. Vrednost registra je vsota polj, pomaknjenih na svoje mesto: <code>vrednost = Σ (polje &lt;&lt; položaj)</code>. V kodi je vsak korak isti vzorec: <b>ldr</b> naslov, (<b>ldr</b> stara vrednost, <b>and</b> maska, <b>orr</b> polje), <b>str</b>. Izberi korak in spremeni nastavitve: koda in biti se sproti posodobijo.'
+    registri: 'Vsaka zahteva (hitrost, število bitov, pariteta, stop biti, priključka) se preslika v <b>polje</b> registra. Vrednost registra je vsota polj, pomaknjenih na svoje mesto: <code>vrednost = Σ (polje &lt;&lt; položaj)</code>. V kodi je vsak korak isti vzorec: <b>ldr</b> naslov, (<b>ldr</b> stara vrednost, <b>and</b> maska, <b>orr</b> polje), <b>str</b>. Izberi korak in spremeni nastavitve: koda in biti se sproti posodobijo. <b>Z makroji</b> (or_io.inc) je vsak korak ena vrstica; razširitev pokaže, da zbirnik iz nje naredi iste ukaze ldr, bic, orr, str.'
   },
 
   izracun: {
@@ -129,59 +129,171 @@ window.BESEDILA = {
     recv: ['RECV_UART:', '        push {r1, r2, lr}', '        ldr  r1, =USART3_BASE', 'RECV_LP: ldr r2, [r1, #USART_ISR]', '        tst  r2, #(1 << 5)       // RXNE', '        beq  RECV_LP', '        ldr  r0, [r1, #USART_RDR]', '        pop  {r1, r2, pc}']
   },
 
-  /* Koraki začetne nastavitve (prosojnica 11). {…} vstavi stran iz trenutnih nastavitev. */
+  /* Koraki začetne nastavitve (prosojnica 11). {…} vstavi stran iz trenutnih nastavitev.
+   * ukazi: [ukaz, kaj naredi (RTL), pomen]   – rešitev brez makrojev (kot na prosojnicah)
+   * makro: opis vrstic z makroji iz or_io.inc; razširitev vrstic je v makroRaz */
   koraki: [
     { id: 'k1', naslov: '1. Vklop ure USART3', reg: 'APB1LENR',
       zahteva: 'naprava USART3 mora dobiti uro (sicer se vpisi v njene registre ne izvedejo)',
-      asm: ['ldr r1, =RCC_BASE              // 0x58024400', 'ldr r0, [r1, #RCC_APB1LENR]    // odmik 0xE8', 'orr r0, r0, #(1<<18)           // USART3EN', 'str r0, [r1, #RCC_APB1LENR]'],
+      ukazi: [
+        ['ldr r1, =RCC_BASE', 'r1 ← 0x58024400', 'v r1 je bazni naslov naprave RCC'],
+        ['ldr r0, [r1, #RCC_APB1LENR]', 'r0 ← M[r1 + 0xE8]', 'preberi register RCC_APB1LENR (bazni naslov v r1 + odmik 0xE8 = 0x580244E8) v r0'],
+        ['orr r0, r0, #(1<<18)', 'r0 ← r0 OR 0x00040000', 'postavi bit 18 (USART3EN); ostali biti ostanejo, kot so bili'],
+        ['str r0, [r1, #RCC_APB1LENR]', 'M[r1 + 0xE8] ← r0', 'zapiši novo vrednost nazaj v RCC_APB1LENR: ura za USART3 je vklopljena']],
+      makro: [{ m: 'SETBITS', reg: 'RCC_APB1LENR', adr: '0x580244E8', set: 'USART3EN', setv: '0x00040000', pomen: 'vklopi uro za USART3 (bit 18), ostali biti ostanejo' }],
       c: 'REG(RCC_APB1LENR) |= 1u << 18;            // USART3EN',
       sfr: 'RCC → APB1LENR: bit USART3EN = 1' },
     { id: 'k2', naslov: '2a. Vklop ure GPIOB', reg: 'AHB4ENR',
       zahteva: 'priključka PB10 in PB11 sta na vratih B',
-      asm: ['ldr r1, =RCC_AHB4ENR           // 0x580244E0 (polni naslov!)', 'ldr r0, [r1]', 'orr r0, r0, #0b10              // GPIOBEN = bit 1', 'str r0, [r1]'],
+      ukazi: [
+        ['ldr r1, =RCC_AHB4ENR', 'r1 ← 0x580244E0', 'v r1 je kar polni naslov registra (baza 0x58024400 + odmik 0xE0)'],
+        ['ldr r0, [r1]', 'r0 ← M[r1]', 'preberi register RCC_AHB4ENR v r0 (odmik je 0, ker je naslov že poln)'],
+        ['orr r0, r0, #0b10', 'r0 ← r0 OR 0x00000002', 'postavi bit 1 (GPIOBEN)'],
+        ['str r0, [r1]', 'M[r1] ← r0', 'zapiši nazaj: ura za vrata B je vklopljena']],
+      makro: [{ m: 'SETBITS', reg: 'RCC_AHB4ENR', adr: '0x580244E0', set: 'GPIOBEN', setv: '0x00000002', pomen: 'vklopi uro za vrata B (bit 1)' }],
       c: 'REG(RCC_AHB4ENR) |= 1u << 1;              // GPIOBEN',
       sfr: 'RCC → AHB4ENR: bit GPIOBEN = 1' },
     { id: 'k3', naslov: '2b. PB10, PB11: način AF', reg: 'MODER',
       zahteva: 'priključka ne vodi ODR, ampak alternativna funkcija (USART3)',
-      asm: ['ldr r1, =GPIOB_BASE            // 0x58020400', 'ldr r0, [r1, #GPIOx_MODER]     // odmik 0x00', 'ldr r2, =0xFF0FFFFF             // maska: pobriši b23:20', 'and r0, r0, r2', 'orr r0, #0x00A00000            // MODER11 = 10, MODER10 = 10', 'str r0, [r1, #GPIOx_MODER]'],
+      ukazi: [
+        ['ldr r1, =GPIOB_BASE', 'r1 ← 0x58020400', 'v r1 je bazni naslov vrat GPIOB'],
+        ['ldr r0, [r1, #GPIOx_MODER]', 'r0 ← M[r1 + 0x00]', 'preberi GPIOB_MODER v r0'],
+        ['ldr r2, =0xFF0FFFFF', 'r2 ← 0xFF0FFFFF', 'maska: 0 na bitih 23:20 (MODER11, MODER10), drugod 1'],
+        ['and r0, r0, r2', 'r0 ← r0 AND r2', 'pobriši bite 23:20; ostali ostanejo'],
+        ['orr r0, #0x00A00000', 'r0 ← r0 OR 0x00A00000', 'vpiši 10 v MODER11 in 10 v MODER10 (način AF)'],
+        ['str r0, [r1, #GPIOx_MODER]', 'M[r1 + 0x00] ← r0', 'zapiši nazaj v GPIOB_MODER']],
+      makro: [{ m: 'RMW', reg: 'GPIOB_MODER', adr: '0x58020400', clr: 'MODER_MASK(10) | MODER_MASK(11)', clrv: '0x00F00000', set: 'MODER_AF(10) | MODER_AF(11)', setv: '0x00A00000', pomen: 'polji MODER10 in MODER11 = 10 (AF); maske in vrednosti izračuna predprocesor' }],
       c: 'r0 = REG(GPIOB_BASE + GPIOx_MODER);\nr0 &= ~(0xFu << 20);                     // MODER11, MODER10\nr0 |= 0xAu << 20;                        // 10, 10: AF\nREG(GPIOB_BASE + GPIOx_MODER) = r0;',
       sfr: 'GPIOB → MODER: MODER10 = MODER11 = 0x2' },
     { id: 'k4', naslov: '2c. PB10, PB11: AF7 = USART3', reg: 'AFRH',
       zahteva: 'iz tabele alternativnih funkcij (podatkovni list, tabela 9): USART3_TX/RX na PB10/PB11 = AF7',
-      asm: ['ldr r0, [r1, #GPIOx_AFRH]      // odmik 0x24', 'ldr r2, =0xFFFF00FF             // maska: pobriši b15:8', 'and r0, r0, r2', 'orr r0, r0, #GPIO_AFRH_VALUE   // 0x7700', 'str r0, [r1, #GPIOx_AFRH]'],
+      ukazi: [
+        ['ldr r0, [r1, #GPIOx_AFRH]', 'r0 ← M[r1 + 0x24]', 'preberi GPIOB_AFRH v r0 (r1 je še vedno bazni naslov GPIOB)'],
+        ['ldr r2, =0xFFFF00FF', 'r2 ← 0xFFFF00FF', 'maska: 0 na bitih 15:8 (AFR11, AFR10)'],
+        ['and r0, r0, r2', 'r0 ← r0 AND r2', 'pobriši bite 15:8'],
+        ['orr r0, r0, #GPIO_AFRH_VALUE', 'r0 ← r0 OR 0x00007700', 'vpiši 0111 (AF7) v AFR11 in AFR10'],
+        ['str r0, [r1, #GPIOx_AFRH]', 'M[r1 + 0x24] ← r0', 'zapiši nazaj v GPIOB_AFRH']],
+      makro: [{ m: 'RMW', reg: 'GPIOB_AFRH', adr: '0x58020424', clr: 'AFR_MASK(10) | AFR_MASK(11)', clrv: '0x0000FF00', set: 'AFR_AF(10, 7) | AFR_AF(11, 7)', setv: '0x00007700', pomen: 'polji AFR10 in AFR11 = 7 (USART3)' }],
       c: 'r0 = REG(GPIOB_BASE + GPIOx_AFRH);\nr0 &= ~(0xFFu << 8);                     // AFR11, AFR10\nr0 |= 0x7700u;                           // AF7, AF7\nREG(GPIOB_BASE + GPIOx_AFRH) = r0;',
       sfr: 'GPIOB → AFRH: AFR10 = AFR11 = 0x7' },
     { id: 'k5', naslov: '3a. Izklop (UE = 0)', reg: 'CR1off',
       zahteva: 'BRR, M, PCE, STOP se smejo pisati le pri UE = 0',
-      asm: ['ldr r1, =USART3_BASE           // 0x40004800', 'mov r0, #0', 'str r0, [r1, #USART_CR1]       // UE = 0'],
+      ukazi: [
+        ['ldr r1, =USART3_BASE', 'r1 ← 0x40004800', 'v r1 je bazni naslov naprave USART3'],
+        ['mov r0, #0', 'r0 ← 0', ''],
+        ['str r0, [r1, #USART_CR1]', 'M[r1 + 0x00] ← r0', 'CR1 = 0: USART izklopljen (UE = 0); brez branja, ves register dobi novo vrednost']],
+      makro: [{ m: 'WRITE', reg: 'USART3_CR1', adr: '0x40004800', val: '0', valv: '0x00000000', pomen: 'USART izklopljen; brez branja' }],
       c: 'REG(USART3_BASE + USART_CR1) = 0u;',
       sfr: 'USART3 → CR1 = 0x0' },
     { id: 'k6', naslov: '3b. Stop biti', reg: 'CR2',
       zahteva: '{stop} stop bit(a)',
-      asm: ['.equ USART_CR2_VAL, {cr2}', 'ldr r0, ={cr2h}', 'str r0, [r1, #USART_CR2]       // {cr2note}'],
+      ukazi: [
+        ['ldr r0, ={cr2h}', 'r0 ← {cr2h}', '{cr2note}'],
+        ['str r0, [r1, #USART_CR2]', 'M[r1 + 0x04] ← r0', 'zapiši v USART3_CR2 (v rešitvi vaje izpuščeno: po resetu je CR2 že 0)']],
+      makro: [{ m: 'WRITE', reg: 'USART3_CR2', adr: '0x40004804', val: '{cr2h}', valv: '{cr2h}', pomen: '{cr2note}' }],
       c: 'REG(USART3_BASE + USART_CR2) = {cr2h}u;',
       sfr: 'USART3 → CR2: STOP = {stopbits}' },
     { id: 'k7', naslov: '3c. Hitrost (BRR)', reg: 'BRR',
       zahteva: '{baud} baud pri usart_ker_ck = {f}',
-      asm: ['.equ USART_BRR_VAL, {brr}          // {brrnote}', 'ldr r0, =USART_BRR_VAL', 'str r0, [r1, #USART_BRR]'],
+      ukazi: [
+        ['ldr r0, =USART_BRR_VAL', 'r0 ← {brr}', '{brrnote}'],
+        ['str r0, [r1, #USART_BRR]', 'M[r1 + 0x0C] ← r0', 'zapiši delilnik v USART3_BRR (UE je 0)']],
+      makro: [{ m: 'WRITE', reg: 'USART3_BRR', adr: '0x4000480C', val: 'USART_BRR_VAL', valv: '{brr}', pomen: '{brrnote}' }],
       c: 'REG(USART3_BASE + USART_BRR) = {brr}u;           // {brrnote}',
       sfr: 'USART3 → BRR = 0x{brrh}' },
     { id: 'k8', naslov: '4. Format in vklop (CR1)', reg: 'CR1',
       zahteva: '{fmt}: TE, RE, UE = 1',
-      asm: '{cr1asm}',
+      ukazi: '{cr1asm}',
+      makro: '{cr1makro}',
       c: 'REG(USART3_BASE + USART_CR1) = {cr1h}u;      // {cr1c}',
       sfr: 'USART3 → CR1 = 0x{cr1x}' },
     { id: 'k9', naslov: '5a. Oddaja znaka', reg: 'ISRtx',
       zahteva: 'v TDR piši le, ko je TXE = 1',
-      asm: ['SEND_LP:', '  ldr r2, [r1, #USART_ISR]     // 0x1C', '  tst r2, #(1 << 7)            // TXE', '  beq SEND_LP', '  str r0, [r1, #USART_TDR]     // 0x28: TXE ← 0'],
+      ukazi: [
+        ['SEND_LP:', '', ''],
+        ['ldr r2, [r1, #USART_ISR]', 'r2 ← M[r1 + 0x1C]', 'preberi stanje USART3_ISR v r2 (r1 = bazni naslov USART3)'],
+        ['tst r2, #(1 << 7)', 'Z ← ((r2 AND 0x80) = 0)', 'preveri bit 7 (TXE); tst ne spremeni r2, nastavi le zastavice'],
+        ['beq SEND_LP', 'če Z = 1: PC ← SEND_LP', 'TXE = 0 (TDR še poln): beri ISR znova'],
+        ['str r0, [r1, #USART_TDR]', 'M[r1 + 0x28] ← r0', 'zapiši znak v TDR; strojna oprema postavi TXE = 0']],
+      makro: [{ m: 'WAITSET', reg: 'USART3_ISR', adr: '0x4000481C', bit: 'ISR_TXE', bitv: '0x00000080', pomen: 'čakaj, da je TDR prazen' },
+              { m: 'PUT', reg: 'USART3_TDR', adr: '0x40004828', rs: 'r0', pomen: 'zapiši znak v TDR (TXE ← 0)' }],
       c: 'while ((REG(USART3_BASE + USART_ISR) & (1u << 7)) == 0u) { }\nREG(USART3_BASE + USART_TDR) = c;',
       sfr: 'USART3 → ISR: TXE (bit 7); po vklopu (UE, TE, RE) ISR = 0x6000D0' },
     { id: 'k10', naslov: '5b. Sprejem znaka', reg: 'ISRrx',
       zahteva: 'iz RDR beri, ko je RXNE = 1',
-      asm: ['RECV_LP:', '  ldr r2, [r1, #USART_ISR]', '  tst r2, #(1 << 5)            // RXNE', '  beq RECV_LP', '  ldr r0, [r1, #USART_RDR]     // 0x24: RXNE ← 0'],
+      ukazi: [
+        ['RECV_LP:', '', ''],
+        ['ldr r2, [r1, #USART_ISR]', 'r2 ← M[r1 + 0x1C]', 'preberi stanje USART3_ISR v r2'],
+        ['tst r2, #(1 << 5)', 'Z ← ((r2 AND 0x20) = 0)', 'preveri bit 5 (RXNE)'],
+        ['beq RECV_LP', 'če Z = 1: PC ← RECV_LP', 'RXNE = 0 (znaka še ni): beri ISR znova'],
+        ['ldr r0, [r1, #USART_RDR]', 'r0 ← M[r1 + 0x24]', 'preberi prejeti znak iz RDR v r0; branje postavi RXNE = 0']],
+      makro: [{ m: 'WAITSET', reg: 'USART3_ISR', adr: '0x4000481C', bit: 'ISR_RXNE', bitv: '0x00000020', pomen: 'čakaj na prejeti znak' },
+              { m: 'GET', reg: 'USART3_RDR', adr: '0x40004824', rd: 'r0', pomen: 'preberi znak iz RDR (RXNE ← 0)' }],
       c: 'while ((REG(USART3_BASE + USART_ISR) & (1u << 5)) == 0u) { }\nc = REG(USART3_BASE + USART_RDR);',
       sfr: 'USART3 → ISR: RXNE (bit 5); RDR' }
   ],
+
+  cr1Tekst: { konst: 'konstanta: {v}', equBit: 'bit {b}: {o}', equVal: 'vrednost CR1 = OR vseh polj (izračuna zbirnik)',
+    mov16: 'konstanta ima največ 16 bitov: mov (zbirnik uporabi movw)', ldr32: 'konstanta ima več kot 16 bitov: ldr iz tabele konstant',
+    str: 'zapiši v USART3_CR1 brez branja: USART se vklopi s tem formatom' },
+
+  /* Razlage makrojev in konstant iz or_io.inc (gumb v zavihku 3) */
+  makroRazlage: {
+    gumb: 'Razlage makrojev (or_io.inc)', skrij: 'Skrij razlage makrojev',
+    uvod: 'or_io.inc vključiš na začetku Main.s z #include "or_io.inc". Konstante (#define) izračuna predprocesor C, makroje (.macro) razširi zbirnik: vsaka vrstica z makrojem se pred prevajanjem zamenja z ukazi spodaj. Ni klica podprograma (bl), ni sklada. Makroji spremenijo pomožna registra r12 in r3 (v Disassembly je r12 izpisan kot ip).',
+    hKonst: 'Konstante (predprocesor C, uporabne tudi v C)',
+    hMakro: 'Makroji (zbirnik)',
+    hVir: 'Celotna datoteka or_io.inc',
+    stolpciK: ['Konstanta', 'Vrednost', 'Primer'],
+    stolpciM: ['Makro', 'Kaj naredi', 'Razširitev (ukazi)', 'Kdaj ga uporabimo'],
+    konst: [
+      ['BIT(n)', '1 << n', 'BIT(18) = 0x00040000 (USART3EN)'],
+      ['FIELD(val, pos)', 'val << pos', 'FIELD(0b10, 20) = 0x00200000'],
+      ['MODER_MASK(pin)', '0b11 << 2·pin', 'MODER_MASK(10) = 0x00300000'],
+      ['MODER_IN / OUT / AF(pin)', '0b00 / 0b01 / 0b10 << 2·pin', 'MODER_AF(10) | MODER_AF(11) = 0x00A00000'],
+      ['AFR_MASK(pin)', '0xF << 4·(pin & 7)', 'AFR_MASK(10) = 0x00000F00 (v AFRH)'],
+      ['AFR_AF(pin, af)', 'af << 4·(pin & 7)', 'AFR_AF(10, 7) | AFR_AF(11, 7) = 0x00007700'],
+      ['PIN_HIGH(pin) / PIN_LOW(pin)', '1 << pin / 1 << (pin + 16)', 'za BSRR: PIN_LOW(13) = 0x20000000']
+    ],
+    makro: [
+      ['RMW naslov, brisi, postavi', 'M[naslov] ← (M[naslov] AND NOT brisi) OR postavi', 'ldr r12, =naslov\nldr r3, [r12]\nbic r3, r3, #brisi\norr r3, r3, #postavi\nstr r3, [r12]', 'spremeni polje registra, ostale bite pusti (MODER, AFRH)'],
+      ['SETBITS naslov, biti', 'M[naslov] ← M[naslov] OR biti', 'ldr r12, =naslov\nldr r3, [r12]\norr r3, r3, #biti\nstr r3, [r12]', 'vklop ure v RCC, postavitev posameznih bitov'],
+      ['CLRBITS naslov, biti', 'M[naslov] ← M[naslov] AND NOT biti', 'ldr r12, =naslov\nldr r3, [r12]\nbic r3, r3, #biti\nstr r3, [r12]', 'brisanje posameznih bitov'],
+      ['TGLBITS naslov, biti', 'M[naslov] ← M[naslov] XOR biti', 'ldr r12, =naslov\nldr r3, [r12]\neor r3, r3, #biti\nstr r3, [r12]', 'preklop izhoda v ODR (utripanje LED)'],
+      ['WRITE naslov, vrednost', 'M[naslov] ← vrednost', 'ldr r12, =naslov\nldr r3, =vrednost\nstr r3, [r12]', 'ves register dobi novo vrednost, brez branja (CR1, BRR, BSRR)'],
+      ['WAITSET naslov, biti', 'ponavljaj, dokler (M[naslov] AND biti) = 0', 'ldr r12, =naslov\n1: ldr r3, [r12]\ntst r3, #biti\nbeq 1b', 'čakanje na zastavico (TXE, RXNE, COUNTFLAG)'],
+      ['WAITCLR naslov, biti', 'ponavljaj, dokler (M[naslov] AND biti) ≠ 0', 'ldr r12, =naslov\n1: ldr r3, [r12]\ntst r3, #biti\nbne 1b', 'čakanje, da se bit pobriše'],
+      ['GET rd, naslov', 'rd ← M[naslov]', 'ldr r12, =naslov\nldr rd, [r12]', 'branje registra naprave (RDR, IDR)'],
+      ['PUT naslov, rs', 'M[naslov] ← rs', 'ldr r12, =naslov\nstr rs, [r12]', 'pisanje vrednosti iz registra CPE (TDR)']
+    ],
+    pasti: 'Pozor: (1) vrednost v r3 ali r12 se ob makroju izgubi; (2) maske in vrednosti pri bic, orr, eor, tst morajo biti zapisljive kot takojšnji operand (8 bitov, pomaknjenih), sicer zbirnik javi napako; (3) AFR_AF sodi v AFRL za priključke 0–7 in v AFRH za 8–15; (4) WAITSET in WAITCLR uporabljata oznako 1: – lastna oznaka 1: v isti funkciji lahko zmede skok 1b.',
+    vir: "/*\n * or_io.inc – spreminjanje bitov v V/I registrih\n * Vkljuci na zacetku Main.s:   #include \"or_io.inc\"\n * (CubeIDE prevaja .s s predprocesorjem C: -x assembler-with-cpp)\n *\n * Razlicica 2 (vaja 7): dodani AFR_MASK, AFR_AF, WAITSET, WAITCLR, GET, PUT.\n * Prejsnji makroji (vaja 2) so nespremenjeni.\n */\n\n// ---------------------------------------------------------------------------\n// 1. Konstante: maske bitov in polj (predprocesor C, uporabne tudi v C)\n// ---------------------------------------------------------------------------\n#define BIT(n)            (1 << (n))\n#define FIELD(val, pos)   ((val) << (pos))\n\n// GPIO: MODER ima 2 bita na prikljucek (polje na bitu 2*pin)\n#define MODER_MASK(pin)   FIELD(0b11, 2 * (pin))\n#define MODER_IN(pin)     FIELD(0b00, 2 * (pin))\n#define MODER_OUT(pin)    FIELD(0b01, 2 * (pin))\n#define MODER_AF(pin)     FIELD(0b10, 2 * (pin))\n\n// GPIO: AFRL (pin 0..7) in AFRH (pin 8..15) imata 4 bite na prikljucek\n#define AFR_MASK(pin)     FIELD(0xF, 4 * ((pin) & 7))\n#define AFR_AF(pin, af)   FIELD((af), 4 * ((pin) & 7))\n\n// GPIO: BSRR – biti 15..0 postavijo izhod na 1, biti 31..16 na 0\n#define PIN_HIGH(pin)     BIT(pin)\n#define PIN_LOW(pin)      BIT((pin) + 16)\n\n// ---------------------------------------------------------------------------\n// 2. Makroji: ena vrstica = ena sprememba registra\n//    Uporabljajo r12 in r3 (po AAPCS prosta registra; vrednost se izgubi).\n//    Drug par registrov: RMW naslov, brisi, postavi, r10, r11\n//    Maske in vrednosti v RMW, SETBITS, CLRBITS, TGLBITS, WAITSET, WAITCLR morajo\n//    biti zapisljive kot takojsnji operand (8 bitov, pomaknjenih); sicer javi zbirnik napako.\n// ---------------------------------------------------------------------------\n\n// RMW naslov, brisi, postavi:  [naslov] = ([naslov] AND NOT brisi) OR postavi\n\t.macro RMW addr:req, clr:req, set:req, ra=r12, rv=r3\n\tldr  \\ra, =\\addr\n\tldr  \\rv, [\\ra]                 // read\n\t.if (\\clr) != 0\n\tbic  \\rv, \\rv, #(\\clr)          // modify: brisanje\n\t.endif\n\t.if (\\set) != 0\n\torr  \\rv, \\rv, #(\\set)          // modify: postavljanje\n\t.endif\n\tstr  \\rv, [\\ra]                 // write\n\t.endm\n\n\t.macro SETBITS addr:req, bits:req\n\tRMW  \\addr, 0, \\bits\n\t.endm\n\n\t.macro CLRBITS addr:req, bits:req\n\tRMW  \\addr, \\bits, 0\n\t.endm\n\n// TGLBITS naslov, biti:  [naslov] = [naslov] XOR biti\n\t.macro TGLBITS addr:req, bits:req, ra=r12, rv=r3\n\tldr  \\ra, =\\addr\n\tldr  \\rv, [\\ra]\n\teor  \\rv, \\rv, #(\\bits)\n\tstr  \\rv, [\\ra]\n\t.endm\n\n// WRITE naslov, vrednost:  samo zapis, brez branja (BSRR, registri \"write 1 to clear\")\n\t.macro WRITE addr:req, val:req, ra=r12, rv=r3\n\tldr  \\ra, =\\addr\n\tldr  \\rv, =\\val\n\tstr  \\rv, [\\ra]\n\t.endm\n\n// ---------------------------------------------------------------------------\n// 3. Makroji za delo z napravo (vaja 7)\n// ---------------------------------------------------------------------------\n\n// WAITSET naslov, biti:  caka, dokler v [naslov] ni postavljen vsaj eden od bitov\n\t.macro WAITSET addr:req, bits:req, ra=r12, rv=r3\n\tldr  \\ra, =\\addr\n1:\tldr  \\rv, [\\ra]                 // preberi register\n\ttst  \\rv, #(\\bits)              // Z = 1, ce so vsi biti 0\n\tbeq  1b                         // se ni: beri znova\n\t.endm\n\n// WAITCLR naslov, biti:  caka, dokler v [naslov] niso vsi biti 0\n\t.macro WAITCLR addr:req, bits:req, ra=r12, rv=r3\n\tldr  \\ra, =\\addr\n1:\tldr  \\rv, [\\ra]\n\ttst  \\rv, #(\\bits)\n\tbne  1b\n\t.endm\n\n// GET rd, naslov:  rd = [naslov]   (branje registra naprave)\n\t.macro GET rd:req, addr:req, ra=r12\n\tldr  \\ra, =\\addr\n\tldr  \\rd, [\\ra]\n\t.endm\n\n// PUT naslov, rs:  [naslov] = rs   (pisanje registra naprave)\n\t.macro PUT addr:req, rs:req, ra=r12\n\tldr  \\ra, =\\addr\n\tstr  \\rs, [\\ra]\n\t.endm\n"
+  },
+
+  /* Makroji iz or_io.inc: kaj naredi cela vrstica in v katere ukaze jo zbirnik razširi.
+   * r12 (v Disassembly: ip) in r3 sta pomožna registra makrojev. */
+  makroGlava: {
+    RMW: 'M[{adr}] ← (M[{adr}] AND NOT {clrv}) OR {setv}',
+    SETBITS: 'M[{adr}] ← M[{adr}] OR {setv}',
+    WRITE: 'M[{adr}] ← {valv}',
+    WAITSET: 'ponavljaj, dokler (M[{adr}] AND {bitv}) = 0',
+    PUT: 'M[{adr}] ← {rs}',
+    GET: '{rd} ← M[{adr}]',
+    EQU: 'konstanta za zbirnik (ni ukaz): {valv}'
+  },
+  makroRaz: {
+    RMW: [['ldr r12, ={reg}', 'r12 ← {adr}', 'polni naslov registra v r12'], ['ldr r3, [r12]', 'r3 ← M[r12]', 'preberi register'],
+          ['bic r3, r3, #({clr})', 'r3 ← r3 AND NOT {clrv}', 'pobriši bite polja'], ['orr r3, r3, #({set})', 'r3 ← r3 OR {setv}', 'vpiši novo vrednost polja'],
+          ['str r3, [r12]', 'M[r12] ← r3', 'zapiši nazaj; ostali biti nespremenjeni']],
+    SETBITS: [['ldr r12, ={reg}', 'r12 ← {adr}', 'polni naslov registra v r12'], ['ldr r3, [r12]', 'r3 ← M[r12]', 'preberi register'],
+          ['orr r3, r3, #({set})', 'r3 ← r3 OR {setv}', 'postavi bit(e)'], ['str r3, [r12]', 'M[r12] ← r3', 'zapiši nazaj']],
+    WRITE: [['ldr r12, ={reg}', 'r12 ← {adr}', 'polni naslov registra v r12'], ['ldr r3, ={val}', 'r3 ← {valv}', 'nova vrednost (zbirnik lahko uporabi mov)'],
+          ['str r3, [r12]', 'M[r12] ← r3', 'zapiši; brez branja']],
+    WAITSET: [['ldr r12, ={reg}', 'r12 ← {adr}', 'polni naslov registra v r12'], ['1: ldr r3, [r12]', 'r3 ← M[r12]', 'preberi register'],
+          ['tst r3, #({bit})', 'Z ← ((r3 AND {bitv}) = 0)', 'preveri bit'], ['beq 1b', 'če Z = 1: skok na 1', 'bit je še 0: ponovi']],
+    PUT: [['ldr r12, ={reg}', 'r12 ← {adr}', 'polni naslov registra v r12'], ['str {rs}, [r12]', 'M[r12] ← {rs}', 'zapiši']],
+    GET: [['ldr r12, ={reg}', 'r12 ← {adr}', 'polni naslov registra v r12'], ['ldr {rd}, [r12]', '{rd} ← M[r12]', 'preberi']]
+  },
 
   /* Registri: naslov in polja, ki jih vaja uporablja. b = najnižji bit, w = širina. */
   registri: {
@@ -197,7 +309,9 @@ window.BESEDILA = {
     ISRrx: { ime: 'USART3_ISR', naslov: '0x4000481C', polja: [{ i: 'REACK', b: 22, w: 1, o: '' }, { i: 'TEACK', b: 21, w: 1, o: '' }, { i: 'TXE', b: 7, w: 1, o: '' }, { i: 'TC', b: 6, w: 1, o: '' }, { i: 'RXNE', b: 5, w: 1, o: 'RDR poln' }, { i: 'IDLE', b: 4, w: 1, o: '' }, { i: 'ORE', b: 3, w: 1, o: 'izgubljen znak' }] }
   },
 
-  stolpci: { zahteva: 'Zahteva', polja: 'Polja', register: 'Register', zbirnik: 'Zbirnik', c: 'C (baremetal)', sfr: 'Preveri v oknu SFR', ostali: 'ostali biti: x (ohranjeni)' },
+  stolpci: { zahteva: 'Zahteva', polja: 'Polja', register: 'Register', zbirnik: 'Zbirnik', c: 'C (baremetal)', sfr: 'Preveri v oknu SFR', ostali: 'ostali biti: x (ohranjeni)',
+    ukaz: 'Ukaz', rtl: 'Kaj naredi', pomen: 'Pomen', zbBrez: 'brez makrojev', zbMakro: 'z makroji (or_io.inc)', razsiri: 'pokaži razširitev makrojev',
+    razLabel: 'zbirnik razširi v:', legenda: 'Zapis: M[a] = vsebina registra (pomnilniške besede) na naslovu a; ← = vpis; r1 + 0xE8 = bazni naslov v r1 + odmik.' },
 
   primeri: {
     okvir: 'Znak »a« = 0x61 = 0b0110_0001: na liniji 1, 0, 0, 0, 0, 1, 1, 0 (od b0).',

@@ -179,6 +179,23 @@ body.n1 .lv2, body.n1 .lv3, body.n2 .lv3 { display: none !important; }
 .bits td.f { background: var(--mark); font-weight: 600; }
 .bits td.x { color: var(--ink-2); }
 .bits tr.lab td { border: 0; font-size: 10.5px; color: var(--accent); font-weight: 600; overflow: hidden; white-space: nowrap; }
+.asmT { border-collapse: collapse; width: 100%; font-size: 13px; }
+.asmT th { text-align: left; font-family: var(--f-disp); font-size: 13px; color: var(--accent); border-bottom: 2px solid var(--line); padding: 3px 8px; }
+.asmT td { border-bottom: 1px solid var(--soft); padding: 3px 8px; vertical-align: top; }
+.asmT td:nth-child(1), .asmT td:nth-child(2) { font-family: var(--f-mono); font-size: 12.5px; white-space: pre; }
+.asmT tr.lb td:first-child { color: var(--accent); font-weight: 600; }
+.asmT tr.mk td:first-child { font-weight: 600; }
+.asmT tr.rl td { color: var(--ink-2); font-size: 12px; font-style: italic; border-bottom: 0; padding-top: 0; }
+.asmT tr.rz td { background: var(--soft); }
+.asmT tr.rz td:first-child, .asmT tr.rz td:nth-child(2) { color: var(--ink); }
+.minfo { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 4px 0 10px; background: var(--panel); }
+.minfo p { margin: 4px 0 8px; font-size: 13.5px; max-width: 110ch; }
+.minfo h3 { font-family: var(--f-disp); font-size: 14px; color: var(--accent); margin: 10px 0 4px; }
+.minfo summary { cursor: pointer; font-weight: 600; color: var(--accent); margin: 6px 0; }
+.asmT.mi td.m { font-family: var(--f-mono); font-size: 12.5px; white-space: pre; }
+.asmT.mi td { white-space: normal; }
+.rzl { font-size: 13px; display: inline-flex; gap: 5px; align-items: center; }
+.lgd { font-size: 12.5px; color: var(--ink-2); margin: 4px 0 8px; }
 .foot { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
 </style>
 <p class="foot" id="foot"></p>
@@ -200,7 +217,7 @@ const F_CPU = 64e6;
 
 /* ---------------- stanje ---------------- */
 const DEF = { baud: 115200, fker: 64, biti: 8, par: 0, stop: 1, over8: 0, znak: 'a', niz: 'OR!', nacinP: 'oddaja', vzorci: 1, dejanska: 64 };
-let nivo = 1, tO = Infinity, playO = false;
+let nivo = 1, tO = Infinity, playO = false, zbMode = 'brez', razsiri = true, makroInfo = false;
 let S = { ...DEF }, mode = 'okvir', step = 'k8', t = 0, playing = false, speed = 1, last = null;
 
 /* ---------------- risalna površina ---------------- */
@@ -702,12 +719,20 @@ function fieldVals(key, c) {
 const RMW = { APB1LENR: 1, AHB4ENR: 1, MODER: 1, AFRH: 1 };   // ohranijo ostale bite (ldr, and/orr, str)
 function regValue(key, c) { const R = B.registri[key], v = fieldVals(key, c); let x = 0; for (const p of R.polja) x |= (v[p.i] || 0) << p.b; return x >>> 0; }
 function cr1Asm(c) {
-  const bits = [['UE', 0], ['RE', 2], ['TE', 3], ['PS', 9], ['PCE', 10], ['M0', 12], ['OVER8', 15], ['M1', 28]];
-  const v = fieldVals('CR1', c), on = bits.filter(([n]) => v[n]).reverse();
-  const L = bits.filter(([n]) => v[n]).map(([n, b]) => ('.equ CR1_' + n + ',').padEnd(16) + ' (1<<' + b + ')');
-  L.push('.equ USART_CR1_VAL, ' + on.map(([n]) => 'CR1_' + n).join(' | ') + '   // = 0x' + hex(c.cr1));
-  L.push(c.cr1 <= 0xFFFF ? 'mov r0, #USART_CR1_VAL          // mov (movw): 16-bitna konstanta' : 'ldr r0, =USART_CR1_VAL          // > 16 bitov: iz tabele konstant');
-  L.push('str r0, [r1, #USART_CR1]');
+  const bits = [['UE', 0], ['RE', 2], ['TE', 3], ['PS', 9], ['PCE', 10], ['M0', 12], ['OVER8', 15], ['M1', 28]], T1 = B.cr1Tekst;
+  const v = fieldVals('CR1', c), on = bits.filter(([n]) => v[n]), opis = n => (B.registri.CR1.polja.find(p => p.i === n) || {}).o || '';
+  const L = on.map(([n, b]) => [('.equ CR1_' + n + ',').padEnd(13) + ' (1<<' + b + ')', fmt(T1.konst, { v: '0x' + hex(1 << b) }), fmt(T1.equBit, { b, o: opis(n) })]);
+  L.push(['.equ USART_CR1_VAL, ' + on.slice().reverse().map(([n]) => 'CR1_' + n).join(' | '), fmt(T1.konst, { v: '0x' + hex(c.cr1) }), T1.equVal]);
+  L.push(c.cr1 <= 0xFFFF ? ['mov r0, #USART_CR1_VAL', 'r0 ← 0x' + hex(c.cr1), T1.mov16] : ['ldr r0, =USART_CR1_VAL', 'r0 ← 0x' + hex(c.cr1), T1.ldr32]);
+  L.push(['str r0, [r1, #USART_CR1]', 'M[r1 + 0x00] ← r0', T1.str]);
+  return L;
+}
+function cr1Makro(c) {
+  const bits = [['UE', 0], ['RE', 2], ['TE', 3], ['PS', 9], ['PCE', 10], ['M0', 12], ['OVER8', 15], ['M1', 28]], T1 = B.cr1Tekst;
+  const v = fieldVals('CR1', c), on = bits.filter(([n]) => v[n]), opis = n => (B.registri.CR1.polja.find(p => p.i === n) || {}).o || '';
+  const L = on.map(([n, b]) => ({ m: 'EQU', line: ('.equ CR1_' + n + ',').padEnd(13) + ' BIT(' + b + ')', valv: '0x' + hex(1 << b), pomen: fmt(T1.equBit, { b, o: opis(n) }) }));
+  L.push({ m: 'EQU', line: '.equ USART_CR1_VAL, ' + on.slice().reverse().map(([n]) => 'CR1_' + n).join(' | '), valv: '0x' + hex(c.cr1), pomen: T1.equVal });
+  L.push({ m: 'WRITE', reg: 'USART3_CR1', adr: '0x40004800', val: 'USART_CR1_VAL', valv: '0x' + hex(c.cr1), pomen: T1.str });
   return L;
 }
 function subs(c) {
@@ -739,7 +764,6 @@ function bitGrid(key, c) {
 function drawRegistri() {
   const c = calc(), sub = subs(c), K = B.koraki.find(k => k.id === step), key = K.reg, R = B.registri[key], v = fieldVals(key, c);
   const val = regValue(key, c);
-  const asm = (K.asm === '{cr1asm}' ? cr1Asm(c) : K.asm).map(l => fmt(l, sub)).join('\n');
   const fields = R.polja.filter(p => p.o || v[p.i]).map(p => '<code>' + esc(p.i) + '</code> = ' + (p.w > 1 ? '0b' + (v[p.i] || 0).toString(2).padStart(p.w, '0') : (v[p.i] || 0)) + (p.o ? ' (' + esc(p.o) + ')' : '')).join('<br>');
   const formula = R.polja.filter(p => v[p.i]).map(p => (v[p.i] > 1 ? v[p.i] + '&lt;&lt;' + p.b : '1&lt;&lt;' + p.b)).join(' | ');
   const St = B.stolpci;
@@ -751,9 +775,40 @@ function drawRegistri() {
       (formula ? formula + '<br>' : '') + '= <b>0x' + hex(val) + '</b></p></div>' +
     '<div><h3>' + St.sfr + '</h3><p>' + esc(fmt(K.sfr, sub)) + '</p></div></div>';
   h += bitGrid(key, c);
-  h += '<div class="cols2"><div><h2>' + St.zbirnik + '</h2><div class="code">' + esc(asm) + '</div></div><div><h2>' + St.c + '</h2><div class="code">' + esc(fmt(K.c, sub)) + '</div></div></div>';
+  const sub2 = { ...sub, brr: c.brr };
+  let rows;
+  if (zbMode === 'makro') {
+    const mk = K.makro === '{cr1makro}' ? cr1Makro(c) : K.makro;
+    rows = [];
+    for (const d0 of mk) { const d = {}; for (const k in d0) d[k] = fmt(d0[k], sub2);
+      const line = d.m === 'EQU' ? d.line : d.m === 'SETBITS' ? 'SETBITS ' + d.reg + ', ' + d.set : d.m === 'RMW' ? 'RMW ' + d.reg + ', ' + d.clr + ', ' + d.set
+        : d.m === 'WRITE' ? 'WRITE ' + d.reg + ', ' + d.val : d.m === 'WAITSET' ? 'WAITSET ' + d.reg + ', ' + d.bit : d.m === 'PUT' ? 'PUT ' + d.reg + ', ' + d.rs : 'GET ' + d.rd + ', ' + d.reg;
+      rows.push({ u: line, r: fmt(B.makroGlava[d.m], d), p: d.pomen, cls: 'mk' });
+      if (razsiri && B.makroRaz[d.m]) { rows.push({ u: St.razLabel, r: '', p: '', cls: 'rl' });
+        for (const q of B.makroRaz[d.m]) rows.push({ u: '    ' + fmt(q[0], d), r: fmt(q[1], d), p: fmt(q[2], d), cls: 'rz' }); }
+    }
+  } else rows = (K.ukazi === '{cr1asm}' ? cr1Asm(c) : K.ukazi).map(q => ({ u: fmt(q[0], sub2), r: fmt(q[1], sub2), p: fmt(q[2], sub2), cls: q[0].endsWith(':') ? 'lb' : '' }));
+  const seg = '<span class="seg" role="group"><button type="button" data-z="brez" aria-pressed="' + (zbMode === 'brez') + '">' + esc(St.zbBrez) + '</button><button type="button" data-z="makro" aria-pressed="' + (zbMode === 'makro') + '">' + esc(St.zbMakro) + '</button></span>' +
+    (zbMode === 'makro' ? ' <label class="rzl"><input type="checkbox" id="chkRaz"' + (razsiri ? ' checked' : '') + '> ' + esc(St.razsiri) + '</label>' : '');
+  const MR = B.makroRazlage;
+  const seg2 = ' <button type="button" class="btn" id="bMakroInfo" aria-expanded="' + makroInfo + '">' + esc(makroInfo ? MR.skrij : MR.gumb) + '</button>';
+  let info = '';
+  if (makroInfo) {
+    const tbl = (head, rows, mono) => '<div class="scroll"><table class="asmT mi"><thead><tr>' + head.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr>' + r.map((x, i) => '<td' + (mono.includes(i) ? ' class="m"' : '') + '>' + esc(x) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+    info = '<div class="minfo"><p>' + esc(MR.uvod) + '</p><h3>' + esc(MR.hKonst) + '</h3>' + tbl(MR.stolpciK, MR.konst, [0, 1, 2]) +
+      '<h3>' + esc(MR.hMakro) + '</h3>' + tbl(MR.stolpciM, MR.makro, [0, 1, 2]) + '<p class="lgd">' + esc(MR.pasti) + '</p>' +
+      '<details><summary>' + esc(MR.hVir) + '</summary><div class="code">' + esc(MR.vir) + '</div></details></div>';
+  }
+  h += '<h2>' + St.zbirnik + '</h2><div class="ph">' + seg + seg2 + '</div>' + info + '<div class="scroll"><table class="asmT"><thead><tr><th>' + esc(St.ukaz) + '</th><th>' + esc(St.rtl) + '</th><th>' + esc(St.pomen) + '</th></tr></thead><tbody>' +
+    rows.map(r => '<tr class="' + r.cls + '"><td>' + esc(r.u) + '</td><td>' + esc(r.r) + '</td><td>' + esc(r.p) + '</td></tr>').join('') + '</tbody></table></div>' +
+    '<p class="lgd">' + esc(St.legenda) + '</p>';
+  h += '<h2>' + St.c + '</h2><div class="code">' + esc(fmt(K.c, sub)) + '</div>';
   $('regView').innerHTML = h;
   $('regView').querySelectorAll('.steps button').forEach(b => b.onclick = () => { step = b.dataset.s; refresh(); });
+  $('regView').querySelectorAll('[data-z]').forEach(b => b.onclick = () => { zbMode = b.dataset.z; refresh(); });
+  const cr = $('chkRaz'); if (cr) cr.onchange = () => { razsiri = cr.checked; refresh(); };
+  const bm = $('bMakroInfo'); if (bm) bm.onclick = () => { makroInfo = !makroInfo; refresh(); };
   return c;
 }
 
