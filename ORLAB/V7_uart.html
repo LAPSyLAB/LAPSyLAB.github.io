@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UART: serijski prenos – USART3 na STM32H750</title>
+<meta name="claude:search" content="Interaktivni prikaz serijskega vmesnika UART za vajo iz organizacije računalnikov: okvir znaka s start, podatkovnimi, paritetnim in stop bitom ter vzorčenjem sprejemnika; program, ki z bl SEND_UART pošlje niz, z blokovno shemo CPE, TDR, pomikalnega registra in zastavic TXE, TC, RXNE, časovnim diagramom po ukazih in dnevnikom dogodkov; ter pot od nastavitev 115200 8N1 do bitov v registrih USART3 in ukazov v zbirniku in C.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Postavitev kot V5_casovnik: zavihki zgoraj; levo shema in diagram, desno nastavitve, registri in izračun. */
+:root {
+  --bg: #eef2f7; --panel: #ffffff; --ink: #14213d; --ink-2: #33415c; --line: #b4c0d3; --soft: #e6ecf4;
+  --accent: #1f5fa8; --accent-ink: #ffffff;
+  --hi: #d9480f; --lo: #0b7285; --z: #6741d9; --x: #c2255c; --ok: #2b8a3e; --mark: #fff3bf; --wire: #14213d;
+  --f-disp: "IBM Plex Sans Condensed", "Arial Narrow", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1420; --panel: #161f30; --ink: #e7edf6; --ink-2: #c3cede; --line: #3a4a66; --soft: #1e2a40;
+  --accent: #7aaef0; --accent-ink: #0e1420;
+  --hi: #ff8a4c; --lo: #3bc9db; --z: #a48bff; --x: #f06595; --ok: #51cf66; --mark: #4a3b05; --wire: #e7edf6; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1420; --panel: #161f30; --ink: #e7edf6; --ink-2: #c3cede; --line: #3a4a66; --soft: #1e2a40;
+  --accent: #7aaef0; --accent-ink: #0e1420;
+  --hi: #ff8a4c; --lo: #3bc9db; --z: #a48bff; --x: #f06595; --ok: #51cf66; --mark: #4a3b05; --wire: #e7edf6; color-scheme: dark }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.4;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 10px; overflow-x: clip; }
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+button, select, input { font: inherit; color: var(--ink); }
+select, input { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; min-height: 34px; font-family: var(--f-mono); font-size: 13.5px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { border: 1px solid var(--accent); background: var(--panel); color: var(--accent); border-radius: 5px; padding: 4px 11px; min-height: 34px; cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.btn.solid { background: var(--accent); color: var(--accent-ink); }
+</style>
+</head>
+<body>
+
+<style>
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-bottom: 8px; }
+.top h1 { font-family: var(--f-disp); font-weight: 700; font-size: 26px; line-height: 1.1; margin: 0; text-wrap: balance; }
+.top .sub { color: var(--ink-2); font-size: 13.5px; }
+.top .grow { flex: 1; }
+.tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px; margin-bottom: 8px; }
+.tabs button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 10px; cursor: pointer; text-align: left; }
+.tabs button b { display: block; font-family: var(--f-disp); font-size: 16px; }
+.tabs button span { font-size: 12.5px; color: var(--ink-2); }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tabs button[aria-selected="true"] span { color: var(--accent-ink); }
+</style>
+<div class="top">
+  <h1 data-t="ui.naslov"></h1>
+  <span class="sub" data-t="ui.podnaslov"></span>
+  <span class="grow"></span>
+  <button class="btn" id="btnTheme" type="button"></button>
+</div>
+<nav class="tabs" id="tabs" role="tablist"></nav>
+
+<style>
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
+@media (max-width: 1000px) { .work { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.ph { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.ph .grow { flex: 1; }
+.ph label { font-size: 13px; display: flex; align-items: center; gap: 4px; }
+h2 { font-family: var(--f-disp); font-size: 15.5px; font-weight: 600; margin: 12px 0 4px; }
+h2:first-child { margin-top: 0; }
+canvas { width: 100%; display: block; border-radius: 6px; background: var(--soft); }
+#cv, #cvD { cursor: crosshair; }
+#cv2 { min-width: 820px; }
+.scroll { overflow-x: auto; margin-bottom: 6px; border-radius: 6px; }
+.tlab { font-family: var(--f-mono); font-size: 12.5px; margin: 4px 0 0; }
+.why { margin: 8px 0 0; font-size: 14.5px; max-width: 100ch; }
+.why code { font-family: var(--f-mono); font-size: 13px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
+.code { font-family: var(--f-mono); font-size: 12.5px; background: var(--soft); border-radius: 6px; padding: 6px 8px; overflow-x: auto; white-space: pre; }
+.code h3 { font-family: var(--f-disp); font-size: 13.5px; margin: 0 0 3px; color: var(--accent); white-space: normal; }
+.code span { display: block; padding: 0 4px; border-radius: 3px; min-height: 1.4em; }
+.code span.on { background: var(--mark); outline: 2px solid var(--hi); }
+.seg { display: inline-flex; border: 1px solid var(--accent); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel); color: var(--accent); padding: 4px 12px; min-height: 34px; cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.seg button + button { border-left: 1px solid var(--accent); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+#nivoBar { font-size: 13.5px; font-weight: 600; }
+.lg { display: inline-block; width: 14px; height: 12px; border-radius: 2px; opacity: .55; margin-left: 10px; vertical-align: -1px; }
+#hPre { font-weight: 600; }
+.okHint { font-size: 12.5px; color: var(--ink-2); }
+body.n1 .lv2, body.n1 .lv3, body.n2 .lv3 { display: none !important; }
+.ev { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow-y: auto; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; }
+.ev li { padding: 3px 8px; cursor: pointer; display: grid; grid-template-columns: 11em 1fr; gap: 6px; border-bottom: 1px solid var(--soft); }
+.evNow { margin: 6px 0 0; font-size: 14px; background: var(--soft); border-radius: 6px; padding: 6px 10px; max-width: 110ch; }
+.ev li .t { font-family: var(--f-mono); font-size: 12px; color: var(--ink-2); }
+.ev li.past { color: var(--ink); }
+.ev li.fut { color: var(--ink-2); }
+.ev li.cur { background: var(--mark); font-weight: 600; }
+</style>
+<div class="work">
+  <section class="panel">
+    <div class="ph" id="nivoBar"><span data-t="ui.prikaz"></span>
+      <span class="seg" role="group" id="nivo"></span></div>
+    <div class="ph" id="okBar" hidden>
+      <button class="btn solid" id="bOkPlay" type="button"></button>
+      <button class="btn" id="bBitPrev" type="button" data-t="ui.bitNazaj"></button>
+      <button class="btn" id="bBitNext" type="button" data-t="ui.bitNaprej"></button>
+      <button class="btn" id="bOkRestart" type="button" data-t="ui.ponovi"></button>
+      <span class="grow"></span>
+      <span class="okHint" data-t="ui.klikOkvir"></span>
+    </div>
+    <div class="ph" id="playbar">
+      <button class="btn solid" id="bPlay" type="button"></button>
+      <button class="btn" id="bEvPrev" type="button" data-t="ui.dogNazaj"></button>
+      <button class="btn" id="bEvNext" type="button" data-t="ui.dogNaprej"></button>
+      <button class="btn lv3" id="bInsPrev" type="button" data-t="ui.ukazNazaj"></button>
+      <button class="btn lv3" id="bIns" type="button" data-t="ui.ukazNaprej"></button>
+      <button class="btn" id="bRestart" type="button" data-t="ui.ponovi"></button>
+      <span class="grow"></span>
+      <label><span data-t="ui.hitrost"></span> <select id="selSpeed"><option value="0.25">×¼</option><option value="0.5">×½</option><option value="1" selected>×1</option><option value="2">×2</option></select></label>
+      <label><input type="checkbox" id="chkStop" checked> <span data-t="ui.ustaviDog"></span></label>
+    </div>
+    <div class="scroll"><canvas id="cv2" height="230" aria-label="Blokovna shema USART3"></canvas></div>
+    <h2 id="hPre" data-t="ui.pregled"></h2>
+    <canvas id="cv" height="300" aria-label="Časovni diagram UART, cel prenos"></canvas>
+    <p class="evNow" id="evNow" aria-live="polite"></p>
+    <div id="detBox" class="lv3"><h2 id="hDet"></h2><canvas id="cvD" height="230" aria-label="Časovni diagram, posamezni ukazi CPE"></canvas></div>
+    <p class="tlab" id="tlab"></p>
+    <div class="cols lv2" id="codeBox"></div>
+    <div id="evBox" class="lv2"><h2 data-t="ui.dogodki"></h2><ul class="ev" id="evList"></ul></div>
+    <div id="regView" hidden></div>
+    <p class="why" id="why"></p>
+  </section>
+
+  <style>
+  .prm { display: grid; grid-template-columns: 1fr; gap: 1px; }
+  .prm label { font-size: 13px; margin-top: 5px; color: var(--ink); }
+  .prm select, .prm input { width: 100%; }
+  .prm .chk { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+  .prm .chk input { width: auto; min-height: 0; }
+  .ex { font-size: 13px; margin: 8px 0 0; }
+  .ex .btn { width: 100%; margin-bottom: 4px; }
+  .regs { font-family: var(--f-mono); font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-variant-numeric: tabular-nums; }
+  .regs .v { text-align: right; font-weight: 600; }
+  .calc { font-family: var(--f-mono); font-size: 12.5px; display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+  .calc div { background: var(--soft); border-radius: 4px; padding: 3px 6px; }
+  .calc .r { font-weight: 600; color: var(--accent); }
+  .calc .warn { background: var(--mark); color: var(--ink); }
+  </style>
+  <aside class="panel">
+    <h2 data-t="ui.nastavitve"></h2>
+    <div class="prm" id="prm"></div>
+    <h2 data-t="ui.scenarij" id="hScen"></h2>
+    <div class="prm" id="prm2"></div>
+    <div class="ex"><button class="btn" id="bEx" type="button" data-t="ui.primerVaje"></button> <span id="exTxt"></span></div>
+    <h2 data-t="ui.registri"></h2>
+    <div class="regs" id="regs"></div>
+    <h2 data-t="ui.izracun"></h2>
+    <div class="calc" id="calc"></div>
+  </aside>
+</div>
+
+<style>
+.steps { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.steps button { border: 1px solid var(--line); background: var(--panel); border-radius: 5px; padding: 4px 8px; min-height: 34px; cursor: pointer; font-size: 13px; }
+.steps button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.flow > div { background: var(--soft); border-radius: 6px; padding: 6px 8px; }
+.flow h3 { font-family: var(--f-disp); font-size: 13.5px; margin: 0 0 3px; color: var(--accent); font-weight: 600; }
+.flow p { margin: 0; font-size: 13px; }
+.flow .mono { font-family: var(--f-mono); font-size: 12.5px; }
+.bits { overflow-x: auto; margin-bottom: 8px; }
+.bits table { border-collapse: collapse; font-family: var(--f-mono); font-size: 11.5px; width: 100%; min-width: 560px; table-layout: fixed; }
+.bits td { border: 1px solid var(--line); text-align: center; padding: 1px 0; }
+.bits tr.n td { color: var(--ink-2); font-size: 10.5px; border: 0; }
+.bits td.f { background: var(--mark); font-weight: 600; }
+.bits td.x { color: var(--ink-2); }
+.bits tr.lab td { border: 0; font-size: 10.5px; color: var(--accent); font-weight: 600; overflow: hidden; white-space: nowrap; }
+.foot { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+</style>
+<p class="foot" id="foot"></p>
+<script src="V7_uart_besedila.js"></script>  <!-- datoteka z besedili -->
+<script>
+if (window.BESEDILA) {
+const B = window.BESEDILA;
+// {n|ednina|dvojina|3-4|množina}: slovenska oblika samostalnika glede na število n
+const sklon = (n, f) => { n = Math.abs(Math.round(+String(n).replace(',', '.'))) % 100; return f[n === 1 ? 0 : n === 2 ? 1 : (n === 3 || n === 4) ? 2 : 3]; };
+const fmt = (s, o) => String(s).replace(/\{(\w+)\|([^}]+)\}/g, (m, k, f) => (k in o ? sklon(o[k], f.split('|')) : m)).replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
+const T = p => p.split('.').reduce((o, k) => o[k], B);
+const $ = id => document.getElementById(id);
+const hex = (v, n) => (v >>> 0).toString(16).toUpperCase().padStart(n || 8, '0');
+const num = (v, d) => v.toLocaleString('sl-SI', { maximumSignificantDigits: d || 4, useGrouping: false });
+function fT(s) { const a = Math.abs(s); if (a >= 1) return num(s) + ' s'; if (a >= 1e-3) return num(s * 1e3) + ' ms'; if (a >= 1e-6) return num(s * 1e6) + ' µs'; return num(s * 1e9) + ' ns'; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const chName = c => c >= 0x20 && c < 0x7F ? "'" + String.fromCharCode(c) + "'" : (c === 13 ? '\\r' : c === 10 ? '\\n' : '·');
+const F_CPU = 64e6;
+
+/* ---------------- stanje ---------------- */
+const DEF = { baud: 115200, fker: 64, biti: 8, par: 0, stop: 1, over8: 0, znak: 'a', niz: 'OR!', nacinP: 'oddaja', vzorci: 1, dejanska: 64 };
+let nivo = 1, tO = Infinity, playO = false;
+let S = { ...DEF }, mode = 'okvir', step = 'k8', t = 0, playing = false, speed = 1, last = null;
+
+/* ---------------- risalna površina ---------------- */
+const cv = $('cv'), cv2 = $('cv2'), cvD = $('cvD');
+let ctx = cv.getContext('2d');
+const col = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function setup(H, el) {
+  el = el || cv; ctx = el.getContext('2d');
+  const dpr = window.devicePixelRatio || 1, W = el.clientWidth;
+  if (el.width !== Math.round(W * dpr) || el.height !== Math.round(H * dpr)) { el.width = Math.round(W * dpr); el.height = Math.round(H * dpr); el.style.height = H + 'px'; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); return W;
+}
+function C() { return { ink: col('--ink'), ink2: col('--ink-2'), line: col('--line'), acc: col('--accent'), acci: col('--accent-ink'), hi: col('--hi'), lo: col('--lo'), z: col('--z'), x: col('--x'), ok: col('--ok'), soft: col('--soft'), panel: col('--panel'), mark: col('--mark'), wire: col('--wire'), mono: col('--f-mono') }; }
+
+/* ---------------- izračun nastavitev ---------------- */
+function calc() {
+  const f = S.fker * 1e6, word = S.biti + (S.par ? 1 : 0);
+  const M1 = word === 7 ? 1 : 0, M0 = word === 9 ? 1 : 0;
+  let brr, ud, act, raw;
+  if (!S.over8) { raw = f / S.baud; brr = Math.round(raw); ud = brr; act = f / brr; }
+  else { raw = 2 * f / S.baud; ud = Math.round(raw); brr = (ud & 0xFFF0) | ((ud & 0xF) >> 1); act = 2 * f / ud; }
+  const cr1 = 0xD | (M0 << 12) | (M1 << 28) | (S.over8 << 15) | ((S.par ? 1 : 0) << 10) | ((S.par === 2 ? 1 : 0) << 9);
+  const cr2 = S.stop === 2 ? 0x2000 : 0;
+  const n = 1 + S.biti + (S.par ? 1 : 0) + S.stop;
+  return { f, word, M0, M1, brr, ud, raw, act, err: (act - S.baud) / S.baud * 100, cr1: cr1 >>> 0, cr2, n, tb: 1 / act, tf: n / act,
+    bad: word > 9 || word < 7, low: ud < 16 };
+}
+function frameBits(code, c) {      // [{k:'start'|'d'|'p'|'stop', i, v}]
+  const r = [{ k: 'start', v: 0 }]; let ones = 0;
+  for (let i = 0; i < S.biti; i++) { const v = (code >> i) & 1; ones += v; r.push({ k: 'd', i, v }); }
+  if (S.par) r.push({ k: 'p', v: S.par === 1 ? ones & 1 : 1 - (ones & 1) });
+  for (let i = 0; i < S.stop; i++) r.push({ k: 'stop', v: 1 });
+  return r;
+}
+function charCode() {
+  const z = String(S.znak);
+  if (/^0x[0-9a-f]+$/i.test(z)) return parseInt(z, 16) & 0x1FF;
+  return z.length ? z.codePointAt(0) & 0x1FF : 0x61;
+}
+const lvlAt = (bits, tt, tb) => { if (tt < 0) return 1; const k = Math.floor(tt / tb); return k < bits.length ? bits[k].v : 1; };
+
+
+function drawOkvir() {
+  const c = calc(), cl = C(), code = charCode(), bits = frameBits(code);
+  const ftx = S.dejanska / S.fker, tbTx = c.tb / ftx, tbRx = 1 / S.baud;     // oddajnik z dejansko uro, sprejemnik pri nazivni hitrosti
+  const nb = bits.length, span = (nb + 2) * Math.max(tbTx, tbRx), t0 = -1 * tbRx, tEnd = t0 + span, eps = tbRx * 1e-6;
+  const smpT = bits.map((b, k) => (k + 0.5) * tbRx), tq = Math.max(t0, Math.min(tO, tEnd)), full = tq >= tEnd - eps, seen = k => smpT[k] <= tq + eps;
+  const H = 314, W = setup(H), LX = 96, X1 = W - 10, X = tt => LX + (tt - t0) / span * (X1 - LX);
+  cv._ok = { t0, tEnd, span, LX, X1, tb: Math.max(tbTx, tbRx), steps: [t0, 0, ...smpT, tEnd] };
+  ctx.font = '12px ' + cl.mono; ctx.textBaseline = 'middle';
+  const KC = { start: cl.x, d: cl.lo, p: cl.z, stop: cl.ok };
+  // celice bitov
+  const yC = 18, hC = 40;
+  bits.forEach((b, i) => {
+    const a = X(i * tbTx), e = X((i + 1) * tbTx);
+    ctx.fillStyle = KC[b.k]; ctx.globalAlpha = 0.16; ctx.fillRect(a, yC, e - a, 160); ctx.globalAlpha = 1;
+    ctx.strokeStyle = cl.line; ctx.beginPath(); ctx.moveTo(a, yC); ctx.lineTo(a, yC + 160); ctx.stroke();
+    ctx.fillStyle = KC[b.k]; ctx.textAlign = 'center'; ctx.font = '600 12px ' + cl.mono;
+    const lab = b.k === 'd' ? 'b' + b.i : b.k === 'p' ? B.okvir.par : b.k === 'start' ? B.okvir.start : B.okvir.stop;
+    ctx.fillText(e - a > 34 || b.k === 'd' ? lab : lab[0], (a + e) / 2, yC + 10);
+    const sent = i * tbTx <= tq + eps;
+    if (sent && !full && tq < (i + 1) * tbTx - eps) { ctx.strokeStyle = cl.hi; ctx.lineWidth = 2; ctx.strokeRect(a + 1, yC + 1, e - a - 2, hC - 2); ctx.lineWidth = 1; }
+    ctx.fillStyle = sent ? cl.ink : cl.line; ctx.font = '600 15px ' + cl.mono; ctx.fillText(String(b.v), (a + e) / 2, yC + 30);
+  });
+  ctx.font = '12px ' + cl.mono;
+  ctx.fillStyle = cl.ink2; ctx.textAlign = 'center'; ctx.font = '11px ' + cl.mono; ctx.fillText(B.okvir.mir, (LX + X(0)) / 2, yC + 10); ctx.font = '12px ' + cl.mono;
+  // linija
+  const yL = 88, hL = 56;
+  ctx.fillStyle = cl.ink2; ctx.textAlign = 'right'; ctx.fillText('1', LX - 8, yL); ctx.fillText('0', LX - 8, yL + hL); ctx.textAlign = 'left'; ctx.fillText(B.pasovi.tx, 6, yL + hL / 2);
+  const px = X1 - LX, path = to => { ctx.beginPath(); for (let i = 0; i <= px; i++) { const tt = t0 + span * i / px; if (tt > to + eps && i) break; const y = yL + (1 - lvlAt(bits, tt, tbTx)) * hL; i ? ctx.lineTo(LX + i, y) : ctx.moveTo(LX + i, y); } ctx.stroke(); };
+  ctx.strokeStyle = cl.line; ctx.lineWidth = 2; path(tEnd);
+  ctx.strokeStyle = cl.hi; ctx.lineWidth = 3; path(tq); ctx.lineWidth = 1;
+  // sprejemnik zazna padajočo fronto (začetek start bita)
+  const yR = 186, hR = 22;
+  if (tq >= -eps) { const x0 = X(0); ctx.strokeStyle = cl.x; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x0, yL - 10); ctx.lineTo(x0, yR + hR); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+    ctx.fillStyle = cl.x; ctx.font = '600 11.5px ' + cl.mono; ctx.textAlign = 'left'; ctx.fillText(B.okvir.zaznava, x0 + 4, yL - 14); ctx.font = '12px ' + cl.mono; }
+  // vzorčenje sprejemnika
+  const ov = S.over8 ? 8 : 16, mid = S.over8 ? [4, 5, 6] : [8, 9, 10];
+  let got = 0, fe = false, pe = false, ones = 0;
+  if (S.vzorci) {
+    const yS = yL + hL + 18;
+    ctx.fillStyle = cl.ink2; ctx.textAlign = 'right'; ctx.fillText('RX ×' + ov, LX - 8, yS + 6);
+    for (let k = 0; k < nb; k++) for (let j = 1; j <= ov; j++) {
+      const tt = (k + j / ov - 0.5 / ov) * tbRx, x = X(tt), m = mid.includes(j) && tt <= tq + eps;
+      ctx.strokeStyle = m ? cl.acc : cl.line; ctx.lineWidth = m ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(x, yS); ctx.lineTo(x, yS + (m ? 14 : 8)); ctx.stroke();
+    }
+    ctx.lineWidth = 1; ctx.strokeStyle = cl.line;
+    for (let j = 1; j <= ov; j++) { const x = X(t0 + (j - 0.5) / ov * tbRx); ctx.beginPath(); ctx.moveTo(x, yS); ctx.lineTo(x, yS + 8); ctx.stroke(); }
+  }
+  const rv = [];
+  bits.forEach((b, k) => {   // sredina bita sprejemnika
+    const tt = smpT[k], v = lvlAt(bits, tt, tbTx), x = X(tt), y = yL + (1 - v) * hL; rv.push(v);
+    if (seen(k)) { ctx.fillStyle = cl.acc; ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }
+    if (b.k === 'd') { got |= v << b.i; ones += v; }
+    if (b.k === 'p') pe = (S.par === 1 ? (ones + v) & 1 : 1 - ((ones + v) & 1)) !== 0;
+    if (b.k === 'stop' && v === 0) fe = true;
+  });
+  // besedilo spodaj
+  const yT = 232;
+  ctx.textAlign = 'left'; ctx.fillStyle = cl.ink; ctx.font = '13px ' + cl.mono;
+  const bin = code.toString(2).padStart(S.biti, '0').replace(/(\d{4})(?=\d)/g, '$1_');
+  ctx.fillText(fmt('{c} = 0x{h} = 0b{b}  →  na liniji od b0: {s}', { c: chName(code), h: hex(code & ((1 << S.biti) - 1), 2), b: bin, s: bits.filter(b => b.k === 'd').map(b => b.v).join(' ') }), LX, yT);
+  const ok = got === (code & ((1 << S.biti) - 1)) && !fe && !pe, kz = bits.reduce((m, b, k) => (seen(k) ? k : m), -1);
+  // sprejemnik: vzorci na sredinah bitov
+  ctx.fillStyle = cl.ink2; ctx.textAlign = 'left'; ctx.font = '12px ' + cl.mono; ctx.fillText(B.okvir.sprejemnik, 6, yR + hR / 2);
+  const bw = Math.max(12, Math.min(28, (X(tbRx) - X(0)) * 0.8));
+  bits.forEach((b, k) => { const x = X(smpT[k]);
+    if (seen(k)) { ctx.fillStyle = cl.mark; ctx.fillRect(x - bw / 2, yR, bw, hR); ctx.fillStyle = rv[k] === b.v ? cl.ink : cl.x; ctx.font = '600 13px ' + cl.mono; ctx.textAlign = 'center'; ctx.fillText(String(rv[k]), x, yR + hR / 2 + 1); }
+    ctx.strokeStyle = cl.line; ctx.strokeRect(x - bw / 2 + .5, yR + .5, bw - 1, hR - 1); });
+  ctx.textAlign = 'left';
+  if (kz === nb - 1) {
+    ctx.fillStyle = ok ? cl.ok : cl.x; ctx.font = '600 13px ' + cl.mono;
+    ctx.fillText(fmt(B.okvir.prejeto, { v: '0x' + hex(got, 2) + ' ' + chName(got) }) + ' — ' + (fe ? B.okvir.fe : pe ? B.okvir.pe : ok ? B.okvir.ok : B.okvir.narobe), LX, yT + 22);
+  } else {
+    const r = []; for (let i = S.biti - 1; i >= 0; i--) r.push(seen(1 + i) ? String(rv[1 + i]) : '·');
+    ctx.fillStyle = cl.ink; ctx.font = '600 13px ' + cl.mono;
+    ctx.fillText(fmt(B.okvir.doslej, { k: kz + 1, n: nb, v: r.join('').replace(/(.{4})(?=.)/g, '$1_') }), LX, yT + 22);
+  }
+  const O = B.okvir, bz = bits[kz];
+  const stx = tq < -eps ? fmt(O.stMir, { ov }) : kz < 0 ? O.stFronta
+    : bz.k === 'start' ? (rv[kz] === 0 ? O.stStartOk : O.stStartNapaka)
+    : bz.k === 'stop' && kz === nb - 1 ? (rv[kz] === 1 ? O.stStopOk : O.stStopNapaka)
+    : fmt(O.stBit, { b: bz.k === 'd' ? 'b' + bz.i : bz.k === 'p' ? O.par : 'stop', v: rv[kz] });
+  ctx.fillStyle = cl.acc; ctx.font = '600 12.5px ' + cl.mono; ctx.fillText(stx, LX, yT + 44);
+  ctx.font = '12px ' + cl.mono; ctx.fillStyle = cl.ink2;
+  if (S.vzorci) ctx.fillText(S.over8 ? B.okvir.vzorec8 : B.okvir.vzorec, LX, yT + 66);
+
+  return { c, mismatch: Math.abs(ftx - 1) > 1e-9, ftx };
+}
+
+
+/* ================= zavihek 2: program, ki pošlje niz ================= */
+/* Ukazi programa (besedilo vrstic je v B.prog; indeksi se ujemajo). */
+const PROG = {
+  glavniOddaja: [{ op: 'adr' }, { op: 'ldrb' }, { op: 'cmp0' }, { op: 'beq', to: 6 }, { op: 'bl', fn: 'send' }, { op: 'b', to: 1 }, { op: 'konec' }],
+  glavniOdmev: [{ op: 'bl', fn: 'recv' }, { op: 'bl', fn: 'send' }, { op: 'b', to: 0 }],
+  send: [{ op: 'lbl' }, { op: 'push' }, { op: 'base' }, { op: 'ldrisr' }, { op: 'tst', bit: 7 }, { op: 'beq', to: 3 }, { op: 'strtdr' }, { op: 'pop' }],
+  recv: [{ op: 'lbl' }, { op: 'push' }, { op: 'base' }, { op: 'ldrisr' }, { op: 'tst', bit: 5 }, { op: 'beq', to: 3 }, { op: 'ldrrdr' }, { op: 'pop' }]
+};
+const FN = ['glavniOddaja', 'glavniOdmev', 'send', 'recv'];
+const TDR_PRENOS = 2;            // period od vpisa v TDR do prenosa v pomikalni register (poenostavitev)
+
+function simulate() {
+  const c = calc(), bitC = F_CPU / c.act, nb = c.n, frC = nb * bitC, odm = S.nacinP === 'odmev';
+  const codes = [...(S.niz || ' ')].slice(0, 6).map(x => x.codePointAt(0) & 0xFF);
+  const R = { bitC, frC, nb, codes, odm, ev: [], tdr: [], tsr: [], rx: [], rxne: [], rdr: [], seg: [], end: 0 };
+  const trC = [], trF = [], trP = [], trR0 = [], trR2 = [], trN = [];
+  // ---- USART3
+  let tdrFull = false, tdrV = 0, tdrW = 0, free = 0, rxne = false, rdrV = 0, rxneT = 0, rxI = 0;
+  const rxQ = odm ? codes.map((v, i) => ({ a: Math.round(bitC * (1 + i * nb * 1.6)), v })) : [];
+  for (const f of rxQ) { R.rx.push(f); R.ev.push({ c: f.a, k: 'rxStart', v: f.v }); }
+  const upd = cyc => {
+    if (tdrFull) { const tt = Math.max(free, tdrW + TDR_PRENOS);
+      if (tt <= cyc) { tdrFull = false; R.tdr[R.tdr.length - 1].b = tt; R.tsr.push({ a: tt, b: tt + frC, v: tdrV });
+        R.ev.push({ c: tt, k: 'prenos', v: tdrV }, { c: tt + frC, k: 'oddan', v: tdrV }); free = tt + frC; } }
+    while (rxI < rxQ.length && rxQ[rxI].a + (nb - 0.5) * bitC <= cyc) {
+      const f = rxQ[rxI++], tt = f.a + (nb - 0.5) * bitC;
+      if (rxne) R.ev.push({ c: tt, k: 'ore', v: f.v });
+      else { rxne = true; rdrV = f.v; rxneT = tt; R.rdr.push({ a: tt, v: f.v }); R.ev.push({ c: tt, k: 'rxne', v: f.v }); }
+    }
+  };
+  const isr = cyc => { upd(cyc); const txe = !tdrFull, tc = txe && cyc >= free; return (0x600000 | (txe << 7) | (tc << 6) | (rxne << 5) | (tc && !rxne ? 0x10 : 0)) >>> 0; };
+  // ---- CPE
+  let fn = odm ? 'glavniOdmev' : 'glavniOddaja', pc = 0, r0 = 0, r2 = 0, z = false, nz = 0, it = 0, cyc = 0, endC = Infinity;
+  const stack = [];
+  while (cyc < 600000 && cyc < endC) {
+    const ins = PROG[fn][pc];
+    if (ins.op === 'lbl') { pc++; continue; }
+    trC.push(cyc); trF.push(FN.indexOf(fn)); trP.push(pc); trR0.push(r0); trR2.push(r2); trN.push(it);
+    let adv = 1;
+    switch (ins.op) {
+      case 'adr': pc++; break;
+      case 'ldrb': r0 = nz < codes.length ? codes[nz] : 0; nz++; pc++; break;
+      case 'cmp0': z = r0 === 0; pc++; break;
+      case 'beq': pc = z ? ins.to : pc + 1; break;
+      case 'bl': stack.push([fn, pc + 1]); fn = ins.fn; pc = 0; it = 0; break;
+      case 'b': pc = ins.to; break;
+      case 'push': case 'base': pc++; break;
+      case 'ldrisr': it++; r2 = isr(cyc); pc++; break;
+      case 'tst': z = ((r2 >> ins.bit) & 1) === 0; pc++; break;
+      case 'strtdr': upd(cyc); tdrFull = true; tdrV = r0 & 0xFF; tdrW = cyc; R.tdr.push({ a: cyc, b: Infinity, v: tdrV }); R.ev.push({ c: cyc, k: 'str', v: tdrV }); pc++; break;
+      case 'ldrrdr': upd(cyc); r0 = rdrV; if (rxne) { rxne = false; R.rxne.push({ a: rxneT, b: cyc }); } R.ev.push({ c: cyc, k: 'bere', v: r0 }); pc++; break;
+      case 'pop': [fn, pc] = stack.pop(); it = 0; break;
+      case 'konec': upd(cyc); adv = 0; break;
+    }
+    if (ins.op === 'konec') {               // glavni program je končal: počakaj, da USART odda vse
+      while (tdrFull) { cyc = Math.max(cyc + 1, Math.ceil(Math.max(free, tdrW + TDR_PRENOS))); upd(cyc); }
+      R.ev.push({ c: free, k: 'tc' }); R.end = Math.max(cyc, free) + 0.8 * bitC; break;
+    }
+    cyc += adv;
+    if (odm && endC === Infinity && rxI === rxQ.length && !rxne && fn === 'recv' && pc === 3 && !tdrFull && cyc > (R.tdr.length ? R.tdr[R.tdr.length - 1].a : 0)) {
+      R.ev.push({ c: free, k: 'tc' }); endC = Math.max(cyc, free) + 0.8 * bitC; R.end = endC;
+    }
+  }
+  if (!R.end) R.end = cyc;
+  if (rxne) R.rxne.push({ a: rxneT, b: Infinity });
+  for (const f of R.tsr) {           // vmesni dogodek: sredina oddaje znaka
+    const c = f.a + frC / 2, w = R.tdr.find(q => q.a <= c && c < q.b);
+    R.ev.push(w ? { c, k: 'oddajaCaka', v: f.v, w: w.v } : { c, k: 'oddajaPrazen', v: f.v });
+  }
+  R.ev.sort((a, b) => a.c - b.c);
+  Object.assign(R, { trC, trF, trP, trR0, trR2, trN });
+  // področja programa za pas CPE (zaporedni enaki ukazi se združijo)
+  for (let i = 0; i < trC.length; i++) {
+    const r = region(FN[trF[i]], trP[i]), a = trC[i], b = i + 1 < trC.length ? trC[i + 1] : R.end, L = R.seg[R.seg.length - 1];
+    if (L && L.r === r) L.b = b; else R.seg.push({ a, b, r });
+  }
+  return R;
+}
+function region(fn, pc) {
+  if (fn === 'glavniOddaja') return pc === 6 ? 'konec' : 'glavni';
+  if (fn === 'glavniOdmev') return 'glavni';
+  if (pc <= 2) return 'klic';
+  if (pc <= 5) return fn === 'send' ? 'cakaTXE' : 'cakaRXNE';
+  return pc === 6 ? (fn === 'send' ? 'pise' : 'bere') : 'vrnitev';
+}
+function trIdx(R, cyc) { let lo = 0, hi = R.trC.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (R.trC[m] <= cyc) lo = m; else hi = m - 1; } return lo; }
+const segAt = (list, cyc) => list.find(s => cyc >= s.a && cyc < s.b);
+function lineLevel(list, cyc, R) { const f = segAt(list.map(x => ({ a: x.a, b: x.a + R.frC, v: x.v })), cyc); if (!f) return 1; const k = Math.floor((cyc - f.a) / R.bitC); return frameBits(f.v)[k].v; }
+/* sprejemnik: vzorec na sredini vsakega bita (nazivna hitrost S.baud), od padajoče fronte start bita */
+function rxDecode(list, R, upTo) {
+  const bitRx = F_CPU / S.baud;
+  return list.map(f => {
+    const smp = [];
+    for (let k = 0; k < R.nb; k++) { const tt = f.a + (k + 0.5) * bitRx; if (tt > upTo) break; smp.push({ tt, v: lineLevel(list, tt, R) }); }
+    let v = 0; frameBits(f.v).forEach((b, k) => { if (b.k === 'd' && smp[k]) v |= smp[k].v << b.i; });
+    const done = smp.length === R.nb, stopOk = done && smp[R.nb - 1].v === 1;
+    return { a: f.a, b: f.a + R.nb * bitRx, smp, v, done, stopOk, sent: f.v };
+  });
+}
+function stateAt(R, cyc) {
+  const i = trIdx(R, cyc), fn = FN[R.trF[i]], pc = R.trP[i];
+  const tdr = segAt(R.tdr, cyc), tsr = segAt(R.tsr, cyc), rxf = segAt(R.rx.map(f => ({ a: f.a, b: f.a + R.frC, v: f.v })), cyc);
+  const txe = !tdr, tc = !tdr && !tsr, rxne = !!segAt(R.rxne, cyc);
+  const lastTdr = [...R.tdr].reverse().find(s => s.a <= cyc), rdr = [...R.rdr].reverse().find(s => s.a <= cyc);
+  return { i, fn, pc, ins: PROG[fn][pc], r0: R.trR0[i], r2: R.trR2[i], it: R.trN[i], tdr, tsr, rxf, txe, tc, rxne, lastTdr, rdr,
+    isr: (0x600000 | (txe << 7) | (tc << 6) | (rxne << 5)) >>> 0,
+    tx: tsr ? frameBits(tsr.v)[Math.floor((cyc - tsr.a) / R.bitC)].v : 1, rx: rxf ? frameBits(rxf.v)[Math.floor((cyc - rxf.a) / R.bitC)].v : 1 };
+}
+const DET = 16;                  // širina povečave v periodah CPE
+function windowOf(R, z) {
+  if (z === 'vse') return [-R.end * 0.03, R.end];      // kratko mirovanje pred začetkom
+  let a = Math.floor(t) - DET / 2; a = Math.max(0, Math.min(a, R.end - DET)); return [a, a + DET];
+}
+
+/* ---------------- časovni diagram ---------------- */
+function drawTimeline(R, el, z) {
+  const cl = C(), odm = R.odm, fine = z !== 'vse';
+  let [w0, w1] = windowOf(R, z);
+  const all = odm ? [['rx', 44], ['h7rx', 26], ['rxne', 24], ['rdr', 24], ['cpe', 30], ['txe', 24], ['tdr', 24], ['tsr', 28], ['tx', 44], ['pcrx', 26], ['tc', 24]]
+                  : [['cpe', 30], ['txe', 24], ['tdr', 24], ['tsr', 28], ['tx', 44], ['pcrx', 26], ['tc', 24]];
+  const lanes = all.filter(([k]) => nivo >= 2 || k !== 'tc');
+  const MK = 22, H = lanes.reduce((s, l) => s + l[1] + 8, 30 + MK), W = setup(H, el), LX = 150, X1 = W - 10;
+  // celotni prenos: začetek (stanje pred dogodki in prvi trije dogodki v nekaj periodah) je povečan, nato prelom osi
+  const lupa = z === 'vse' && !odm && R.ev.length > 2;
+  let X, Xi, bitW = (X1 - LX) / (w1 - w0), LU = null;
+  if (lupa) {
+    const Z0 = -16, A = Math.min(R.ev[2].c + 14, R.end * 0.3), P1 = 0.2 * (X1 - LX), G = 16, P2 = X1 - LX - P1 - G;
+    w0 = Z0;
+    X = cc => cc <= A ? LX + (cc - Z0) / (A - Z0) * P1 : LX + P1 + G + (cc - A) / (w1 - A) * P2;
+    Xi = x => x <= LX + P1 ? Z0 + (x - LX) / P1 * (A - Z0) : x < LX + P1 + G ? A : A + (x - LX - P1 - G) / P2 * (w1 - A);
+    bitW = P2 / (w1 - A); LU = { A, P1, G, f: Math.round((P1 / (A - Z0)) / bitW) };
+  } else { X = cc => LX + (cc - w0) / (w1 - w0) * (X1 - LX); Xi = x => w0 + (x - LX) / (X1 - LX) * (w1 - w0); }
+  el._geo = { LX, X1, w0, w1, Xi };
+  ctx.font = '12px ' + cl.mono; ctx.textBaseline = 'middle';
+  // bitne meje okvirjev
+  ctx.strokeStyle = cl.line; ctx.setLineDash([2, 5]);
+  for (const f of R.tsr.concat(R.rx)) for (let k = 0; k <= R.nb; k++) { const cc = f.a + k * R.bitC; if (cc < w0 || cc > w1) continue; const x = X(cc); ctx.beginPath(); ctx.moveTo(x, MK + 6); ctx.lineTo(x, H - 22); ctx.stroke(); }
+  ctx.setLineDash([]);
+  // oštevilčeni dogodki nad pasovi (bližnji se razmaknejo, črtica kaže pravi čas)
+  { const curE = curEv(R); let lx = -1e9;
+    ctx.font = '600 10.5px ' + cl.mono; ctx.textAlign = 'center';
+    R.ev.forEach((e, i) => { if (e.c < w0 || e.c > w1) return; const xr = X(e.c), r = i + 1 > 9 ? 9 : 8, x = Math.max(xr, lx + 2 * r + 2); if (x > X1 - r) return; lx = x;
+      ctx.strokeStyle = cl.acc; ctx.beginPath(); ctx.moveTo(x, 11 + r); ctx.lineTo(xr, MK + 6); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, 11, r, 0, 7); ctx.fillStyle = i === curE ? cl.hi : i < curE ? cl.acc : cl.panel; ctx.fill(); ctx.strokeStyle = i === curE ? cl.hi : cl.acc; ctx.stroke();
+      ctx.fillStyle = i <= curE ? cl.acci : cl.acc; ctx.fillText(String(i + 1), x, 11.5); });
+    ctx.font = '12px ' + cl.mono; }
+  const Y = {};
+  const level = (fn, y, h, color) => { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath(); const px = X1 - LX;
+    for (let i = 0; i <= px; i++) { const cc = Xi(LX + i), v = fn(cc), yy = y + h - 3 - v * (h - 6); i ? ctx.lineTo(LX + i, yy) : ctx.moveTo(LX + i, yy); } ctx.stroke(); ctx.lineWidth = 1; };
+  const boxes = (segs, y, h, color, lbl, minW) => { const ins = [], out = [];
+    for (const s of segs) { const b0 = Math.min(s.b, R.end); if (b0 < w0 || s.a > w1) continue;
+      const a = Math.max(LX, X(s.a)), b = Math.min(X1, Math.max(X(b0), a + (minW || 3)));
+      ctx.fillStyle = color; ctx.globalAlpha = .3; ctx.fillRect(a, y + 2, b - a, h - 4); ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.strokeRect(a + .5, y + 2.5, b - a - 1, h - 5);
+      const L = lbl(s); if (!L) continue; const tw = ctx.measureText(L).width;
+      if (b - a > tw + 6) ins.push([L, a + 4, a + 4 + tw]); else if (minW) out.push([L, b + 3, b + 3 + tw]); }
+    ctx.fillStyle = cl.ink; ctx.textAlign = 'left';
+    for (const [L, x] of ins) ctx.fillText(L, x, y + h / 2);
+    for (const [L, x, e] of out) if (!ins.some(q => q[1] < e + 4 && q[2] > x - 4)) ctx.fillText(L, x, y + h / 2); };
+  // pas zastavice: segs = intervali, ko je zastavica 1 - v0. Kratek prehod v v0 med dvema intervaloma se razširi na
+  // vsaj MG slikovnih točk in označi s trajanjem v periodah, da ga ne prekrije puščica ali sosednji rob.
+  const MG = 9;
+  const pulses = (segs, v0, y, h, color) => {
+    const yv = v => y + h - 3 - v * (h - 6), iv = [];
+    for (const s of segs) { const b0 = Math.min(s.b, R.end); if (b0 < w0 || s.a > w1) continue;
+      iv.push({ a: Math.max(LX, X(s.a)), b: Math.min(X1, Math.max(X(b0), X(s.a) + 4)), ca: s.a, cb: b0 }); }
+    const notes = [];
+    for (let k = 1; k < iv.length; k++) { const p = iv[k - 1], q = iv[k];
+      if (q.a - p.b < MG) { notes.push({ x: p.b, n: Math.round(q.ca - p.cb) }); q.a = p.b + MG; q.b = Math.max(q.b, q.a + 4); } }
+    const path = () => { ctx.beginPath(); ctx.moveTo(LX, yv(v0));
+      for (const q of iv) { ctx.lineTo(q.a, yv(v0)); ctx.lineTo(q.a, yv(1 - v0)); ctx.lineTo(Math.min(q.b, X1), yv(1 - v0)); ctx.lineTo(Math.min(q.b, X1), yv(v0)); }
+      ctx.lineTo(X1, yv(v0)); };
+    ctx.strokeStyle = cl.soft; ctx.lineWidth = 6; path(); ctx.stroke();          // podlaga: loči črto od puščic
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; path(); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.font = '600 10.5px ' + cl.mono; ctx.textAlign = 'left'; ctx.fillStyle = cl.ink;
+    for (const nt of notes) ctx.fillText(fmt(B.ui.kratko, { n: nt.n, v: v0 }), nt.x + MG + 3, yv(v0) + (v0 ? 8 : -8));
+    ctx.font = '12px ' + cl.mono;
+  };
+  let flagRedraw = [];
+  const frameShade = (list, y, h) => { const bitPx = bitW * R.bitC;
+    for (const f of list) frameBits(f.v).forEach((b, i) => { if (b.k !== 'start' && b.k !== 'stop' && b.k !== 'p') return;
+      const a0 = f.a + i * R.bitC, b0 = a0 + R.bitC; if (b0 < w0 || a0 > w1) return;
+      const a = Math.max(LX, X(a0)), e = Math.min(X1, X(b0)), c = b.k === 'start' ? cl.x : b.k === 'stop' ? cl.ok : cl.z;
+      ctx.fillStyle = c; ctx.globalAlpha = .32; ctx.fillRect(a, y, e - a, h); ctx.globalAlpha = 1;
+      if (bitPx > 34 || (e - a) > 34) { ctx.fillStyle = c; ctx.font = '600 10.5px ' + cl.mono; ctx.textAlign = 'center'; ctx.fillText(b.k === 'start' ? 'START' : b.k === 'stop' ? 'STOP' : 'P', (a + e) / 2, y + 7); ctx.font = '12px ' + cl.mono; } }); };
+  const dots = (dec, y, h, color) => { for (const d of dec) for (const p of d.smp) { if (p.tt < w0 || p.tt > w1) continue; const x = X(p.tt), yy = y + h - 3 - p.v * (h - 6);
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, yy, 3.5, 0, 7); ctx.fill(); } };
+  const decoded = (dec, y, h) => { const bitPx = bitW * R.bitC;
+    for (const d of dec) {
+      if (bitPx > 9) for (const p of d.smp) { if (p.tt < w0 || p.tt > w1) continue; ctx.fillStyle = cl.ink2; ctx.textAlign = 'center'; ctx.font = '11px ' + cl.mono; ctx.fillText(String(p.v), X(p.tt), y + h / 2); }
+      if (d.done && d.b >= w0 && d.a <= w1) { const xe = Math.min(X1 - 4, X(d.b)), ok = d.v === d.sent && d.stopOk;
+        const L = '→ ' + chName(d.v) + (ok ? ' ✓' : ' ✗'); ctx.font = '600 12px ' + cl.mono; const tw = ctx.measureText(L).width;
+        ctx.fillStyle = cl.panel; ctx.fillRect(xe - tw - 6, y + 3, tw + 6, h - 6); ctx.fillStyle = ok ? cl.ok : cl.x; ctx.textAlign = 'right'; ctx.fillText(L, xe - 3, y + h / 2); }
+    } ctx.font = '12px ' + cl.mono; };
+  let y = 10 + MK;
+  for (const [k, h] of lanes) {
+    Y[k] = [y, h];
+    ctx.fillStyle = cl.ink; ctx.textAlign = 'left'; ctx.font = '600 12px ' + cl.mono; ctx.fillText(B.pasovi[k], 6, y + h / 2); ctx.font = '12px ' + cl.mono;
+    switch (k) {
+      case 'tx': frameShade(R.tsr, y, h); level(cc => lineLevel(R.tsr, cc, R), y, h, cl.hi); dots(rxDecode(R.tsr, R, t), y, h, cl.acc); break;
+      case 'rx': frameShade(R.rx, y, h); level(cc => lineLevel(R.rx, cc, R), y, h, cl.z); dots(rxDecode(R.rx, R, t), y, h, cl.acc); break;
+      case 'pcrx': decoded(rxDecode(R.tsr, R, t), y, h); break;
+      case 'h7rx': decoded(rxDecode(R.rx, R, t), y, h); break;
+      case 'txe': { const yy = y, hh = h; flagRedraw.push(() => pulses(R.tdr, 1, yy, hh, cl.acc)); pulses(R.tdr, 1, y, h, cl.acc); break; }
+      case 'tc': level(cc => (segAt(R.tdr, cc) || segAt(R.tsr, cc)) ? 0 : 1, y, h, cl.ok); break;
+      case 'rxne': { const yy = y, hh = h; flagRedraw.push(() => pulses(R.rxne, 0, yy, hh, cl.acc)); pulses(R.rxne, 0, y, h, cl.acc); break; }
+      case 'tdr': boxes(R.tdr, y, h, cl.hi, s => chName(s.v), 14); break;
+      case 'rdr': boxes(R.rdr.map((s, i) => ({ a: s.a, b: i + 1 < R.rdr.length ? R.rdr[i + 1].a : Infinity, v: s.v })), y, h, cl.z, s => chName(s.v)); break;
+      case 'tsr': boxes(R.tsr, y, h, cl.lo, s => chName(s.v));
+        if (bitW * R.bitC > 16) for (const f of R.tsr) frameBits(f.v).forEach((b, i) => { const cc = f.a + (i + 0.5) * R.bitC; if (cc < w0 || cc > w1) return;
+          ctx.fillStyle = cl.ink2; ctx.textAlign = 'center'; ctx.font = '10.5px ' + cl.mono; ctx.fillText(b.k === 'd' ? 'b' + b.i : b.k === 'p' ? 'P' : b.k === 'start' ? 'S' : 'T', X(cc), y + h - 4); ctx.font = '12px ' + cl.mono; });
+        break;
+      case 'cpe':
+        if (fine) {                    // posamezni ukazi
+          let i = trIdx(R, w0);
+          for (; i < R.trC.length && R.trC[i] <= w1; i++) {
+            const a = Math.max(LX, X(R.trC[i])), b = Math.min(X1, X(i + 1 < R.trC.length ? R.trC[i + 1] : R.end));
+            const r = region(FN[R.trF[i]], R.trP[i]), colr = r === 'pise' || r === 'bere' ? cl.hi : r.startsWith('caka') ? cl.lo : cl.acc;
+            ctx.fillStyle = colr; ctx.globalAlpha = .28; ctx.fillRect(a + 1, y + 2, b - a - 2, h - 4); ctx.globalAlpha = 1;
+            const txt = B.prog[FN[R.trF[i]] === 'send' ? 'send' : FN[R.trF[i]] === 'recv' ? 'recv' : (R.odm ? 'glavniOdmev' : 'glavniOddaja')][R.trP[i]] || '';
+            const mn = txt.replace(/^\s*\w+:\s*/, '').trim().split(/\s+/)[0];
+            ctx.fillStyle = cl.ink; ctx.textAlign = 'center'; ctx.font = '600 11px ' + cl.mono; ctx.fillText(mn, (a + b) / 2, y + h / 2); ctx.font = '12px ' + cl.mono;
+          }
+        } else boxes(R.seg, y, h, cl.lo, s => B.cpe[s.r]);
+        break;
+    }
+    ctx.strokeStyle = cl.line; ctx.beginPath(); ctx.moveTo(LX, y + h + 4); ctx.lineTo(X1, y + h + 4); ctx.stroke();
+    y += h + 8;
+  }
+  // puščice dogodkov: str (CPE → TDR), prenos (TDR → pomik. reg.), bere (RDR → CPE)
+  const arrow = (x, ya, yb, color) => { ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, ya); ctx.lineTo(x, yb); ctx.stroke(); ctx.lineWidth = 1;
+    const d = yb > ya ? -6 : 6; ctx.beginPath(); ctx.moveTo(x - 4, yb + d); ctx.lineTo(x, yb); ctx.lineTo(x + 4, yb + d); ctx.fill(); };
+  for (const e of R.ev) { if (e.c < w0 || e.c > w1) continue; const x = X(e.c);
+    if (e.k === 'str') arrow(x, Y.cpe[0] + Y.cpe[1], Y.tdr[0] + 3, cl.hi);
+    if (e.k === 'prenos') arrow(x + 3, Y.tdr[0] + Y.tdr[1] - 2, Y.tsr[0] + 3, cl.lo);
+    if (e.k === 'bere') arrow(x, Y.rdr[0] + Y.rdr[1] - 2, Y.cpe[0] + 2, cl.z); }
+  flagRedraw.forEach(f => f());       // zastavice čez puščice
+  if (z === 'vse' && nivo === 3) {   // območje povečave
+    const [d0, d1] = windowOf(R, 'ukaz'), a = X(d0), b = Math.max(X(d1), a + 4);
+    ctx.fillStyle = cl.acc; ctx.globalAlpha = .18; ctx.fillRect(a - 2, 4, b - a + 4, H - 24); ctx.globalAlpha = 1;
+  } else if (z !== 'vse') {          // stanje v trenutku t, desno ob pasu
+    const st = stateAt(R, t), A = B.anot, rem = st.tsr ? Math.ceil(R.bitC - ((t - st.tsr.a) % R.bitC)) : 0, k = st.tsr ? Math.floor((t - st.tsr.a) / R.bitC) : 0;
+    const bl = st.tsr ? frameBits(st.tsr.v)[k] : null, bn = bl ? (bl.k === 'd' ? 'b' + bl.i : bl.k === 'p' ? 'P' : bl.k === 'start' ? 'start' : 'stop') : '';
+    const txt = { txe: fmt(A.txe, { v: +st.txe }), tdr: st.tdr ? fmt(A.tdrPoln, { z: chName(st.tdr.v) }) : A.tdrPrazen,
+      tsr: st.tsr ? fmt(A.tsr, { z: chName(st.tsr.v), b: bn, k: k + 1, n: R.nb, r: rem }) : A.tsrPrazen,
+      tx: st.tsr ? fmt(A.tx, { v: st.tx, b: bn, z: chName(st.tsr.v) }) : A.txMir, tc: st.tc ? A.tc1 : A.tc0,
+      rxne: fmt(A.rxne, { v: +st.rxne }), rx: st.rxf ? fmt(A.rx, { v: st.rx }) : A.txMir };
+    ctx.font = '600 12px ' + cl.mono; ctx.textAlign = 'right';
+    for (const k2 in txt) { if (!Y[k2]) continue; const [yy, hh] = Y[k2], L = txt[k2], tw = ctx.measureText(L).width;
+      ctx.fillStyle = cl.panel; ctx.globalAlpha = .92; ctx.fillRect(X1 - tw - 12, yy + hh / 2 - 9, tw + 10, 18); ctx.globalAlpha = 1;
+      ctx.fillStyle = cl.ink; ctx.fillText(L, X1 - 7, yy + hh / 2); }
+    ctx.font = '12px ' + cl.mono;
+  }
+  if (LU) {                          // prelom osi in oznaka povečanega začetka
+    const xa = LX + LU.P1, xb = xa + LU.G;
+    ctx.fillStyle = cl.soft; ctx.fillRect(xa + 1, MK, xb - xa - 2, H - MK - 20);
+    ctx.strokeStyle = cl.ink2; ctx.lineWidth = 1.5;
+    for (const yy of [MK + 4, H - 26]) { ctx.beginPath(); ctx.moveTo(xa - 2, yy + 5); ctx.lineTo(xa + 4, yy - 5); ctx.moveTo(xb - 4, yy + 5); ctx.lineTo(xb + 2, yy - 5); ctx.stroke(); }
+    ctx.lineWidth = 1; ctx.fillStyle = cl.ink2; ctx.textAlign = 'center'; ctx.font = '11px ' + cl.mono;
+    ctx.fillText(fmt(B.ui.lupa, { f: LU.f, us: num(LU.A / 64, 2) }), LX + LU.P1 / 2, H - 9); ctx.font = '12px ' + cl.mono;
+  }
+  // kazalec
+  const xc = X(t); ctx.strokeStyle = cl.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(xc, 4); ctx.lineTo(xc, H - 20); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = cl.ink2; ctx.textAlign = 'left';
+  if (z === 'vse') { if (!LU) ctx.fillText('0 µs', X(0), H - 9); ctx.textAlign = 'right'; ctx.fillText(num(w1 / 64, 5) + ' µs', X1, H - 9); }
+  else { ctx.fillText(fmt(B.ui.cikel, { c: Math.round(w0) }), LX, H - 9); ctx.textAlign = 'right'; ctx.fillText(fmt(B.ui.cikel, { c: Math.round(w1) }), X1, H - 9); }
+}
+
+/* ---------------- blokovna shema ---------------- */
+function drawShema(R) {
+  const cl = C(), s = stateAt(R, t), odm = R.odm, H = odm ? 300 : 214, W = setup(H, cv2);
+  const [w0, w1] = windowOf(R, 'vse'), recent = k => R.ev.some(e => e.k === k && e.c <= t && t - e.c <= Math.max(3, (w1 - w0) * 0.03));
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const box = (x, y, w, h, title, hl) => { ctx.fillStyle = cl.panel; ctx.fillRect(x, y, w, h); ctx.strokeStyle = hl ? cl.hi : cl.line; ctx.lineWidth = hl ? 2.5 : 1.5; ctx.strokeRect(x, y, w, h); ctx.lineWidth = 1;
+    if (title) { ctx.fillStyle = cl.acc; ctx.font = '600 12.5px ' + col('--f-disp'); ctx.fillText(title, x + 6, y + 10); } };
+  const arrowH = (xa, xb, yy, color, on, lbl) => { ctx.strokeStyle = on ? color : cl.line; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = on ? 4 : 2;
+    ctx.beginPath(); ctx.moveTo(xa, yy); ctx.lineTo(xb, yy); ctx.stroke(); const d = xb > xa ? -8 : 8; ctx.beginPath(); ctx.moveTo(xb + d, yy - 6); ctx.lineTo(xb, yy); ctx.lineTo(xb + d, yy + 6); ctx.fill(); ctx.lineWidth = 1;
+    if (lbl) { ctx.fillStyle = on ? cl.ink : cl.ink2; ctx.font = (on ? '600 ' : '') + '11px ' + cl.mono; ctx.textAlign = 'center'; ctx.fillText(lbl, (xa + xb) / 2, yy - 10); ctx.textAlign = 'left'; } };
+  const cells = (bits, xR, y, cw, k, sent, color) => { bits.forEach((b, i) => { const x = xR - (i + 1) * cw, gone = sent && i < k, cur = i === k, filled = !sent && i < k;
+      ctx.fillStyle = cur ? cl.mark : cl.panel; ctx.fillRect(x, y, cw, 22); ctx.strokeStyle = cur ? cl.hi : cl.line; ctx.lineWidth = cur ? 2 : 1; ctx.strokeRect(x + .5, y + .5, cw - 1, 21); ctx.lineWidth = 1;
+      ctx.fillStyle = gone ? cl.line : (sent || filled || cur ? cl.ink : cl.line); ctx.font = '600 13px ' + cl.mono; ctx.textAlign = 'center';
+      if (!(!sent && i > k)) ctx.fillText(String(b.v), x + cw / 2, y + 11);
+      ctx.fillStyle = cl.ink2; ctx.font = '10px ' + cl.mono; ctx.fillText(b.k === 'd' ? String(b.i) : b.k === 'p' ? 'P' : b.k === 'start' ? 'S' : 'T', x + cw / 2, y + 30); }); ctx.textAlign = 'left'; };
+  // razdelitev
+  const xC = 8, wC = Math.max(205, W * 0.22), wP = Math.max(150, W * 0.16), xP = W - 8 - wP, xU = xC + wC + 72, wU = xP - 96 - xU;
+  const yT = 8, yB = H - 8;
+  // CPE
+  const insTxt = (B.prog[s.fn === 'send' ? 'send' : s.fn === 'recv' ? 'recv' : s.fn][s.pc] || '').replace(/\s*\/\/.*$/, '').replace(/^\s*\w+:\s*/, '').trim();
+  box(xC, yT, wC, yB - yT, B.shema.cpe, s.ins.op === 'strtdr' || s.ins.op === 'ldrrdr');
+  ctx.font = '12px ' + cl.mono; ctx.fillStyle = cl.ink2; ctx.fillText(B.shema.vrstica, xC + 8, yT + 30);
+  ctx.fillStyle = cl.ink; ctx.font = '600 12px ' + cl.mono; ctx.fillText(insTxt, xC + 8, yT + 48);
+  ctx.font = '12.5px ' + cl.mono;
+  ctx.fillText('r0 = 0x' + hex(s.r0, 2) + ' ' + chName(s.r0), xC + 8, yT + 72);
+  if (nivo >= 2) { ctx.fillText('r2 = 0x' + hex(s.r2, 8), xC + 8, yT + 90);
+    ctx.fillStyle = cl.ink2; ctx.fillText('(zadnje branje ISR)', xC + 8, yT + 106); }
+  const loopName = s.fn === 'send' ? 'SEND_LP' : 'RECV_LP';
+  if ((s.fn === 'send' || s.fn === 'recv') && s.it > 0) { ctx.fillStyle = cl.ink; ctx.font = '600 12.5px ' + cl.mono; ctx.fillText(fmt(B.shema.iteracija, { l: loopName, n: s.it }), xC + 8, yT + 128); }
+  // USART3
+  box(xU, yT, wU, yB - yT, B.shema.usart, false);
+  const yTdr = yT + 22, yTsr = yT + 22;
+  const tdrW = Math.min(130, wU * 0.3), xTdr = xU + 10;
+  box(xTdr, yTdr, tdrW, 64, B.shema.tdr, recent('str'));
+  ctx.font = '600 15px ' + cl.mono; ctx.fillStyle = s.tdr ? cl.ink : cl.ink2;
+  if (s.tdr) { ctx.fillText(chName(s.tdr.v), xTdr + 8, yTdr + 32); ctx.font = '12px ' + cl.mono; ctx.fillText('0x' + hex(s.tdr.v, 2) + ' ' + s.tdr.v.toString(2).padStart(8, '0').replace(/(\d{4})/, '$1_'), xTdr + 8, yTdr + 50); }
+  else { ctx.font = '12.5px ' + cl.mono; ctx.fillText(B.shema.prazen, xTdr + 8, yTdr + 32); ctx.fillText('(TXE = 1)', xTdr + 8, yTdr + 50); }
+  // pomikalni register TX
+  const xR = xU + wU - 10, cw = Math.max(14, Math.min(26, (xR - xTdr - tdrW - 40) / R.nb));
+  ctx.fillStyle = cl.acc; ctx.font = '600 12.5px ' + col('--f-disp'); ctx.fillText(B.shema.tsr, xR - R.nb * cw, yTsr + 4);
+  if (s.tsr) { const k = Math.floor((t - s.tsr.a) / R.bitC); cells(frameBits(s.tsr.v), xR, yTsr + 14, cw, k, true);
+    ctx.fillStyle = cl.ink; ctx.font = '12px ' + cl.mono; ctx.fillText(chName(s.tsr.v) + '  ' + fmt(B.shema.poslano, { k, n: R.nb }), xR - R.nb * cw, yTsr + 58); }
+  else { ctx.strokeStyle = cl.line; ctx.setLineDash([3, 3]); ctx.strokeRect(xR - R.nb * cw, yTsr + 14, R.nb * cw, 22); ctx.setLineDash([]); }
+  arrowH(xTdr + tdrW + 4, xR - R.nb * cw - 4, yTsr + 25, cl.lo, recent('prenos'), '');
+  // ISR lučke
+  const yL = yT + 112;
+  ctx.fillStyle = cl.acc; ctx.font = '600 12.5px ' + col('--f-disp'); ctx.fillText(nivo >= 2 ? B.shema.isr + ' = 0x' + hex(s.isr) : B.shema.isr, xU + 10, yL);
+  [['TXE', s.txe], ['TC', s.tc], ['RXNE', s.rxne]].forEach(([n, v], i) => { const x = xU + 18 + i * 70;
+    ctx.beginPath(); ctx.arc(x, yL + 22, 8, 0, 7); ctx.fillStyle = v ? cl.ok : cl.panel; ctx.fill(); ctx.strokeStyle = v ? cl.ok : cl.ink2; ctx.lineWidth = 2; ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = cl.ink; ctx.font = '600 12px ' + cl.mono; ctx.fillText(n + ' ' + (+v), x + 12, yL + 22); });
+  // vodilo CPE ↔ USART
+  const isRd = region(s.fn, s.pc).startsWith('caka'), isStr = s.ins.op === 'strtdr' || recent('str');
+  arrowH(xC + wC + 4, xTdr - 4, yTdr + 30, cl.hi, isStr, 'str → TDR');
+  arrowH(xU - 4, xC + wC + 4, yL + 22, cl.acc, isRd, 'ldr ← ISR');
+  // TX žica do PC
+  const yW = yTsr + 25, lvl = s.tx;
+  ctx.strokeStyle = cl.hi; ctx.lineWidth = lvl ? 4 : 2; ctx.beginPath(); ctx.moveTo(xR, yW); ctx.lineTo(xP, yW); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = cl.ink; ctx.font = '600 12px ' + cl.mono; ctx.textAlign = 'center'; ctx.fillText('TX PB10 = ' + lvl, (xR + xP) / 2, yW - 12); ctx.textAlign = 'left';
+  // PC
+  box(xP, yT, wP, yB - yT, B.shema.pc, false); ctx.fillStyle = cl.ink2; ctx.font = '11.5px ' + cl.mono; ctx.fillText(B.shema.pcPot, xP + 6, yT + 27);
+  const doneTx = rxDecode(R.tsr, R, t).filter(d => d.done).map(d => chName(d.v).replace(/'/g, '')).join('');
+  ctx.fillStyle = '#101820'; ctx.fillRect(xP + 6, yT + 40, wP - 12, 34); ctx.fillStyle = '#e8f0e8'; ctx.font = '600 15px ' + cl.mono; ctx.fillText(doneTx + '▌', xP + 12, yT + 57);
+  ctx.fillStyle = cl.ink2; ctx.font = '11.5px ' + cl.mono; ctx.fillText('PuTTY, 115200 8N1', xP + 8, yT + 86);
+  { const dec = rxDecode(R.tsr, R, t), cur = dec.find(d => !d.done && d.smp.length) || dec.filter(d => d.done).pop();
+    const cwp = Math.min(13, (wP - 16) / R.nb), xRp = xP + 8 + R.nb * cwp;
+    ctx.fillStyle = cl.acc; ctx.font = '600 12px ' + col('--f-disp'); ctx.fillText(B.shema.pcSprejem, xP + 8, yT + 102);
+    if (cur) { cells(frameBits(cur.sent), xRp, yT + 108, cwp, cur.smp.length, false);
+      ctx.font = '600 12.5px ' + cl.mono; ctx.fillStyle = cur.done ? (cur.v === cur.sent && cur.stopOk ? cl.ok : cl.x) : cl.ink2;
+      ctx.fillText(cur.done ? '→ ' + chName(cur.v) + ' = 0x' + hex(cur.v, 2) : fmt(B.shema.vzorcev, { k: cur.smp.length, n: R.nb }), xP + 8, yT + 150); }
+    else { ctx.strokeStyle = cl.line; ctx.setLineDash([3, 3]); ctx.strokeRect(xRp - R.nb * cwp, yT + 108, R.nb * cwp, 22); ctx.setLineDash([]); } }
+  if (odm) {
+    // RX: PC → pomikalni register RX → RDR → CPE
+    const yRx = yT + 170, xRr = xU + wU - 10;
+    ctx.fillStyle = cl.acc; ctx.font = '600 12.5px ' + col('--f-disp'); ctx.fillText(B.shema.rsr, xRr - R.nb * cw, yRx - 10);
+    if (s.rxf) { const k = Math.floor((t - s.rxf.a) / R.bitC); cells(frameBits(s.rxf.v), xRr, yRx, cw, k, false); }
+    else { ctx.strokeStyle = cl.line; ctx.setLineDash([3, 3]); ctx.strokeRect(xRr - R.nb * cw, yRx, R.nb * cw, 22); ctx.setLineDash([]); }
+    ctx.strokeStyle = cl.z; ctx.lineWidth = s.rx ? 4 : 2; ctx.beginPath(); ctx.moveTo(xP, yRx + 11); ctx.lineTo(xRr, yRx + 11); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = cl.ink; ctx.font = '600 12px ' + cl.mono; ctx.textAlign = 'center'; ctx.fillText('RX PB11 = ' + s.rx, (xRr + xP) / 2, yRx - 2); ctx.textAlign = 'left';
+    const xRd = xU + 10, yRd = yRx - 10;
+    box(xRd, yRd, tdrW, 64, B.shema.rdr, recent('rxne') || recent('bere'));
+    ctx.font = '600 15px ' + cl.mono; ctx.fillStyle = s.rxne ? cl.ink : cl.ink2;
+    if (s.rdr) { ctx.fillText(chName(s.rdr.v), xRd + 8, yRd + 32); ctx.font = '12px ' + cl.mono; ctx.fillText(s.rxne ? 'RXNE = 1' : '(prebran)', xRd + 8, yRd + 50); }
+    arrowH(xRr - R.nb * cw - 4, xRd + tdrW + 4, yRx + 11, cl.z, recent('rxne'), '');
+    arrowH(xU - 4, xC + wC + 4, yRd + 30, cl.z, s.ins.op === 'ldrrdr' || recent('bere'), 'ldr ← RDR');
+    const typed = R.rx.filter(f => f.a <= t).map(f => chName(f.v).replace(/'/g, '')).join('');
+    ctx.fillStyle = cl.ink2; ctx.font = '11.5px ' + cl.mono; ctx.fillText('tipkano:', xP + 8, yRx - 1);
+    ctx.fillStyle = cl.z; ctx.font = '600 15px ' + cl.mono; ctx.fillText(typed, xP + 8, yRx + 30);
+  }
+  return s;
+}
+
+/* ---------------- zavihek 3: koraki ---------------- */
+function fieldVals(key, c) {
+  const V = { APB1LENR: { USART3EN: 1 }, AHB4ENR: { GPIOBEN: 1 }, MODER: { MODER11: 2, MODER10: 2 }, AFRH: { AFR11: 7, AFR10: 7 },
+    CR1off: { UE: 0 }, CR2: { STOP: S.stop === 2 ? 2 : 0 }, BRR: { BRR: c.brr },
+    CR1: { M1: c.M1, OVER8: S.over8, M0: c.M0, PCE: S.par ? 1 : 0, PS: S.par === 2 ? 1 : 0, TE: 1, RE: 1, UE: 1 },
+    ISRtx: { REACK: 1, TEACK: 1, TXE: 1, TC: 1, RXNE: 0, IDLE: 1, ORE: 0 }, ISRrx: { REACK: 1, TEACK: 1, TXE: 1, TC: 1, RXNE: 1, IDLE: 1, ORE: 0 } };
+  return V[key];
+}
+const RMW = { APB1LENR: 1, AHB4ENR: 1, MODER: 1, AFRH: 1 };   // ohranijo ostale bite (ldr, and/orr, str)
+function regValue(key, c) { const R = B.registri[key], v = fieldVals(key, c); let x = 0; for (const p of R.polja) x |= (v[p.i] || 0) << p.b; return x >>> 0; }
+function cr1Asm(c) {
+  const bits = [['UE', 0], ['RE', 2], ['TE', 3], ['PS', 9], ['PCE', 10], ['M0', 12], ['OVER8', 15], ['M1', 28]];
+  const v = fieldVals('CR1', c), on = bits.filter(([n]) => v[n]).reverse();
+  const L = bits.filter(([n]) => v[n]).map(([n, b]) => ('.equ CR1_' + n + ',').padEnd(16) + ' (1<<' + b + ')');
+  L.push('.equ USART_CR1_VAL, ' + on.map(([n]) => 'CR1_' + n).join(' | ') + '   // = 0x' + hex(c.cr1));
+  L.push(c.cr1 <= 0xFFFF ? 'mov r0, #USART_CR1_VAL          // mov (movw): 16-bitna konstanta' : 'ldr r0, =USART_CR1_VAL          // > 16 bitov: iz tabele konstant');
+  L.push('str r0, [r1, #USART_CR1]');
+  return L;
+}
+function subs(c) {
+  const fmtS = S.biti + ['N', 'E', 'O'][S.par] + S.stop;
+  const on = Object.entries(fieldVals('CR1', c)).filter(e => e[1]).map(e => e[0]);
+  return { stop: S.stop, cr2: '0x' + hex(c.cr2, 4), cr2h: '0x' + hex(c.cr2, 8), cr2note: S.stop === 2 ? 'STOP = 10: 2 stop bita' : 'STOP = 00: 1 stop bit (= vrednost po resetu)', stopbits: S.stop === 2 ? '0b10' : '0b00',
+    baud: S.baud, f: num(S.fker) + ' MHz', brr: c.brr, brrh: hex(c.brr, 3), brrnote: S.over8 ? 'OVER8 = 1: USARTDIV = ' + c.ud : num(S.fker * 1e6, 9) + ' / ' + S.baud + ' = ' + num(c.raw, 6) + ' → ' + c.brr,
+    fmt: fmtS + (c.word === 9 ? ' (beseda 9 bitov: M0 = 1)' : c.word === 7 ? ' (beseda 7 bitov: M1 = 1)' : ''), cr1h: '0x' + hex(c.cr1), cr1x: hex(c.cr1, 1).replace(/^0+(?=.)/, ''), cr1c: on.join(' | ') };
+}
+function bitGrid(key, c) {
+  const R = B.registri[key], v = fieldVals(key, c), owner = new Array(32).fill(null);
+  for (const p of R.polja) for (let k = 0; k < p.w; k++) owner[p.b + k] = p;
+  let h = '<div class="bits"><table>';
+  for (const half of [[31, 16], [15, 0]]) {
+    let n = '<tr class="n">', b = '<tr>', lab = '<tr class="lab">';
+    for (let i = half[0]; i >= half[1]; i--) {
+      n += '<td>' + i + '</td>';
+      const p = owner[i];
+      if (p) b += '<td class="f">' + (((v[p.i] || 0) >> (i - p.b)) & 1) + '</td>';
+      else b += '<td class="x">' + (RMW[key] ? 'x' : (key.startsWith('ISR') ? '0' : '0')) + '</td>';
+    }
+    for (let i = half[0]; i >= half[1];) { const p = owner[i];
+      if (p) { const lo = Math.max(p.b, half[1]), w = i - lo + 1; lab += '<td colspan="' + w + '" title="' + esc(p.i) + '">' + esc(p.i) + '</td>'; i = lo - 1; }
+      else { lab += '<td></td>'; i--; } }
+    h += n + '</tr>' + b + '</tr>' + lab + '</tr>';
+  }
+  return h + '</table></div>';
+}
+function drawRegistri() {
+  const c = calc(), sub = subs(c), K = B.koraki.find(k => k.id === step), key = K.reg, R = B.registri[key], v = fieldVals(key, c);
+  const val = regValue(key, c);
+  const asm = (K.asm === '{cr1asm}' ? cr1Asm(c) : K.asm).map(l => fmt(l, sub)).join('\n');
+  const fields = R.polja.filter(p => p.o || v[p.i]).map(p => '<code>' + esc(p.i) + '</code> = ' + (p.w > 1 ? '0b' + (v[p.i] || 0).toString(2).padStart(p.w, '0') : (v[p.i] || 0)) + (p.o ? ' (' + esc(p.o) + ')' : '')).join('<br>');
+  const formula = R.polja.filter(p => v[p.i]).map(p => (v[p.i] > 1 ? v[p.i] + '&lt;&lt;' + p.b : '1&lt;&lt;' + p.b)).join(' | ');
+  const St = B.stolpci;
+  let h = '<div class="steps">' + B.koraki.map(k => '<button type="button" data-s="' + k.id + '" aria-pressed="' + (k.id === step) + '">' + esc(k.naslov) + '</button>').join('') + '</div>';
+  h += '<div class="flow">' +
+    '<div><h3>' + St.zahteva + '</h3><p>' + esc(fmt(K.zahteva, sub)) + '</p></div>' +
+    '<div><h3>' + St.polja + '</h3><p>' + fields + '</p></div>' +
+    '<div><h3>' + St.register + '</h3><p class="mono">' + esc(R.ime) + ' @ ' + R.naslov + '<br>' + (RMW[key] ? B.stolpci.ostali + '<br>' : '') +
+      (formula ? formula + '<br>' : '') + '= <b>0x' + hex(val) + '</b></p></div>' +
+    '<div><h3>' + St.sfr + '</h3><p>' + esc(fmt(K.sfr, sub)) + '</p></div></div>';
+  h += bitGrid(key, c);
+  h += '<div class="cols2"><div><h2>' + St.zbirnik + '</h2><div class="code">' + esc(asm) + '</div></div><div><h2>' + St.c + '</h2><div class="code">' + esc(fmt(K.c, sub)) + '</div></div></div>';
+  $('regView').innerHTML = h;
+  $('regView').querySelectorAll('.steps button').forEach(b => b.onclick = () => { step = b.dataset.s; refresh(); });
+  return c;
+}
+
+function calcPanel(c) {
+  const L = [], I = B.izracun;
+  if (!S.over8) L.push(fmt(I.brr0, { f: num(c.f, 9), b: S.baud, x: num(c.raw, 6), brr: c.brr, h: hex(c.brr, 3) }));
+  else L.push(fmt(I.brr1, { x: num(c.raw, 6), d: c.ud, h: hex(c.brr, 3) }));
+  L.push(fmt(I.dej, { b: num(c.act, 7), e: (c.err >= 0 ? '+' : '') + num(c.err, 2) }));
+  L.push(fmt(I.bit, { t: fT(c.tb) }));
+  L.push(fmt(I.okv, { n: c.n, t: fT(c.tf), z: Math.floor(1 / c.tf) }));
+  L.push(fmt(I.cyc, { c: num(Math.round(c.tf * 64e6), 7), cn: Math.round(c.tf * 64e6) }));
+  let h = L.map(s => '<div>' + s + '</div>').join('');
+  if (c.low) h += '<div class="warn">' + I.preNizko + '</div>';
+  if (Math.abs(c.err) > 2) h += '<div class="warn">' + I.napakaVelika + '</div>';
+  if (c.bad) h += '<div class="warn">' + I.besedaPrevelika + '</div>';
+  $('calc').innerHTML = h;
+}
+
+/* ---------------- plošče desno ---------------- */
+function buildParams() {
+  const sel = (id, lab, opts, v) => '<label for="' + id + '">' + lab + '</label><select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  const P = B.param;
+  $('prm').innerHTML =
+    sel('p_baud', P.baud, [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600].map(b => [b, b]), S.baud) +
+    sel('p_fker', P.fker, [[64, P.fkerReset], [100, '100'], [120, '120'], [8, '8 (HSI / 8)']], S.fker) +
+    sel('p_biti', P.biti, [[7, 7], [8, 8], [9, 9]], S.biti) +
+    sel('p_par', P.pariteta, [[0, P.parNe], [1, P.parSoda], [2, P.parLiha]], S.par) +
+    sel('p_stop', P.stop, [[1, 1], [2, 2]], S.stop) +
+    sel('p_over8', P.over8, [[0, P.ov16], [1, P.ov8]], S.over8);
+  let h2 = '';
+  if (mode === 'okvir') h2 = '<label for="p_znak">' + P.znak + '</label><input id="p_znak" maxlength="6" value="' + esc(S.znak) + '">' +
+      sel('p_dejanska', P.dejanska, [[S.fker, S.fker + ' ' + P.enakaBRR], ...[64, 100, 120, 200].filter(x => x !== S.fker).map(x => [x, x])], S.dejanska) +
+      '<label class="chk"><input type="checkbox" id="p_vzorci"' + (S.vzorci ? ' checked' : '') + '> ' + P.vzorci + '</label>';
+  if (mode === 'prenos') h2 = sel('p_nacinP', P.nacinPrenosa, [['oddaja', P.oddaja], ['odmev', P.odmev]], S.nacinP) + '<label for="p_niz">' + P.niz + '</label><input id="p_niz" maxlength="6" value="' + esc(S.niz) + '">';
+  $('prm2').innerHTML = h2; $('hScen').hidden = !h2;
+  const bind = (id, k, numv) => { const e = $(id); if (!e) return; e.onchange = () => { S[k] = e.type === 'checkbox' ? (e.checked ? 1 : 0) : (numv ? +e.value : e.value);
+    if (k === 'fker') S.dejanska = S.fker; resetSim(); buildParams(); }; };
+  [['p_baud', 'baud', 1], ['p_fker', 'fker', 1], ['p_biti', 'biti', 1], ['p_par', 'par', 1], ['p_stop', 'stop', 1], ['p_over8', 'over8', 1], ['p_dejanska', 'dejanska', 1], ['p_vzorci', 'vzorci', 1], ['p_nacinP', 'nacinP', 0]].forEach(a => bind(...a));
+  for (const [id, k] of [['p_znak', 'znak'], ['p_niz', 'niz']]) { const e = $(id); if (e) e.oninput = () => { S[k] = e.value; resetSim(); refresh(); }; }
+  $('exTxt').textContent = B.primeri[mode];
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.k === mode)));
+  const p2 = mode === 'prenos';
+  $('okBar').hidden = mode !== 'okvir'; $('playbar').hidden = !p2; $('nivoBar').hidden = !p2; $('cv2').parentElement.hidden = !p2; $('detBox').hidden = !p2; $('hPre').hidden = !p2; $('codeBox').hidden = !p2; $('evBox').hidden = !p2; $('tlab').hidden = !p2; $('evNow').hidden = !p2;
+  $('cv').hidden = mode === 'registri'; $('regView').hidden = mode !== 'registri';
+  refresh();
+}
+function regsPanel(c, st) {
+  const rows = [['CR1', '0x' + hex(c.cr1)], ['CR2', '0x' + hex(c.cr2)], ['BRR', '0x' + hex(c.brr) + ' = ' + c.brr]];
+  if (st) {
+    rows.push(['ISR', '0x' + hex(st.isr)], ['TXE TC RXNE', (+st.txe) + '  ' + (+st.tc) + '  ' + (+st.rxne)]);
+    rows.push(['TDR', st.tdr ? '0x' + hex(st.tdr.v, 2) + ' ' + chName(st.tdr.v) : B.shema.prazen]);
+    if (S.nacinP === 'odmev') rows.push(['RDR', st.rdr ? '0x' + hex(st.rdr.v, 2) + ' ' + chName(st.rdr.v) : '—']);
+    rows.push(['r0', '0x' + hex(st.r0, 2) + ' ' + chName(st.r0)]); if (nivo >= 2) rows.push(['r2', '0x' + hex(st.r2)]);
+  }
+  $('regs').innerHTML = rows.map(r => '<span>' + r[0] + '</span><span class="v">' + esc(r[1]) + '</span>').join('');
+}
+function codePanel(R, st) {
+  const blk = (key, title, on) => '<div class="code"><h3>' + esc(title) + '</h3>' + B.prog[key].map((l, i) => '<span' + (on === i ? ' class="on"' : '') + '>' + esc(fmt(l, { niz: S.niz })) + '</span>').join('') + '</div>';
+  const mk = R.odm ? 'glavniOdmev' : 'glavniOddaja';
+  const onMain = st.fn === mk ? st.pc : -1;
+  let h = blk(mk, B.prog.naslovGlavni, onMain);
+  if (R.odm) h += blk('recv', 'RECV_UART' + (st.fn === 'recv' && st.it ? '  (RECV_LP: ' + st.it + ')' : ''), st.fn === 'recv' ? st.pc : -1);
+  h += blk('send', 'SEND_UART' + (st.fn === 'send' && st.it ? '  (SEND_LP: ' + st.it + ')' : ''), st.fn === 'send' ? st.pc : -1);
+  $('codeBox').innerHTML = h;
+}
+let evRendered = null;
+function evPanel(R) {
+  const L = $('evList');
+  if (evRendered !== R) {
+    L.innerHTML = R.ev.map((e, i) => '<li data-i="' + i + '"><span class="t">' + (i + 1) + '. ' + num(e.c / 64, 5) + ' µs</span><span>' + esc(fmt(B.dogodki[e.k], { z: e.v !== undefined ? chName(e.v) : '', w: e.w !== undefined ? chName(e.w) : '' })) + '</span></li>').join('');
+    L.querySelectorAll('li').forEach(li => li.onclick = () => { t = R.ev[+li.dataset.i].c; evSel = +li.dataset.i; playing = false; setPlay(); refresh(); });
+    evRendered = R;
+  }
+  const cur = curEv(R);
+  L.querySelectorAll('li').forEach((li, i) => { li.className = i === cur ? 'cur' : i < cur ? 'past' : 'fut'; });
+  const li = L.children[cur]; if (li) { const top = li.offsetTop - L.offsetTop; if (top < L.scrollTop || top > L.scrollTop + L.clientHeight - 24) L.scrollTop = top - 40; }
+}
+
+function evNow(R) {
+  const n = R.ev.length, U = B.ui, cur = curEv(R);
+  if (cur < 0) { $('evNow').textContent = U.evZac; return; }
+  const e = R.ev[cur], z = e.v !== undefined ? chName(e.v) : '', w = e.w !== undefined ? chName(e.w) : '', d = e.c - (cur > 0 ? R.ev[cur - 1].c : 0);
+  let h = '<b>' + esc(fmt(U.evNaslov, { i: cur + 1, n, us: num(e.c / 64, 5) }) + fmt(B.dogodki[e.k], { z, w })) + '</b><br>' + esc(fmt(B.dogodki.opis[e.k] || '', { z, w, n: R.nb, us: num(R.frC / 64, 4) }));
+  if (cur > 0 && d < 1e-6) h += ' ' + esc(fmt(U.hkrati, { p: cur }));
+  else if (d < R.end * 0.01 && nivo < 3) h += ' ' + esc(fmt(U.blizu, { d: Math.round(d), us: num(d / 64, 2) }));
+  $('evNow').innerHTML = h;
+}
+
+/* ---------------- osveževanje ---------------- */
+let SIM = null, evSel = -1;      // evSel: izbrani dogodek, ko jih je več v isti periodi
+function curEv(R) { if (evSel >= 0 && evSel < R.ev.length && Math.abs(R.ev[evSel].c - t) < 1e-6) return evSel;
+  let cur = -1; R.ev.forEach((e, i) => { if (e.c <= t + 1e-6) cur = i; }); return cur; }
+function resetSim() { SIM = null; evSel = -1; t = 0; evRendered = null; tO = Infinity; playO = false; setPlayO(); }
+function sim() { if (!SIM) SIM = simulate(); return SIM; }
+function refresh() {
+  const Rz = B.razlage;
+  let c, st = null;
+  if (mode === 'okvir') {
+    const r = drawOkvir(); c = r.c;
+    const extra = r.mismatch ? fmt(Rz.okvirNapaka, { fa: num(c.act * r.ftx, 6), fb: S.baud }) : '';
+    $('why').innerHTML = fmt(Rz.okvir, { tb: fT(c.tb), tf: fT(c.tf), n: c.n, extra });
+  } else if (mode === 'prenos') {
+    c = calc(); const R = sim();
+    $('hPre').innerHTML = esc(B.ui.pregled) + ' <span class="lg" style="background:var(--x)"></span> ' + esc(B.ui.lgStart) + ' <span class="lg" style="background:var(--ok)"></span> ' + esc(B.ui.lgStop);
+    st = drawShema(R); drawTimeline(R, cv, 'vse'); if (nivo === 3) drawTimeline(R, cvD, 'ukaz'); codePanel(R, st); evPanel(R); evNow(R);
+    $('hDet').textContent = fmt(B.ui.detajl, { n: DET, us: num(DET / 64, 3), b: Math.round(R.bitC) });
+    $('tlab').textContent = fmt(B.ui.cas, { us: num(t / 64, 6), c: Math.round(t) }) + '   ' + B.ui.klik;
+    const it = R.trN.reduce((m, v, i) => (FN[R.trF[i]] === 'send' ? Math.max(m, v) : m), 0);
+    $('why').innerHTML = R.odm ? Rz.prenosOdmev : fmt(Rz.prenos, { tf: fT(c.tf), cyc: num(Math.round(R.frC), 7), cn: Math.round(R.frC), it });
+  } else { c = drawRegistri(); $('why').innerHTML = Rz.registri; }
+  regsPanel(c, st); calcPanel(c);
+}
+function frame(ts) {
+  if (last !== null && playO && mode === 'okvir' && cv._ok) { const o = cv._ok; let nt = Math.min(tO, o.tEnd) + (ts - last) / 1000 * o.tb / 0.7;
+    if (nt >= o.tEnd) { nt = o.tEnd; playO = false; setPlayO(); } tO = nt; refresh(); }
+  if (last !== null && playing && mode === 'prenos') {
+    const R = sim(), dt = (ts - last) / 1000 * R.end / 10 * speed;
+    let nt = t + dt;
+    if ($('chkStop').checked) { const k = curEv(R), i = k + 1 < R.ev.length && R.ev[k + 1].c <= nt ? k + 1 : -1; if (i >= 0) { nt = R.ev[i].c; evSel = i; playing = false; setPlay(); } }
+    if (nt >= R.end) { nt = R.end; playing = false; setPlay(); }
+    t = nt; refresh();
+  }
+  last = ts; requestAnimationFrame(frame);
+}
+
+/* ---------------- zagon ---------------- */
+function curTheme() { const v = document.documentElement.dataset.theme; return v || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+function updTheme() { $('btnTheme').textContent = curTheme() === 'dark' ? B.ui.svetlo : B.ui.temno; refresh(); }
+function setPlayO() { $('bOkPlay').textContent = playO ? B.ui.ustavi : B.ui.predvajaj; }
+function setPlay() { $('bPlay').textContent = playing ? B.ui.ustavi : B.ui.predvajaj; }
+document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T(e.dataset.t); });
+document.title = B.ui.naslovStrani;
+function setNivo(n) { nivo = n; document.body.classList.remove('n1', 'n2', 'n3'); document.body.classList.add('n' + n);
+  document.querySelectorAll('#nivo button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
+  try { localStorage.setItem('v7-nivo', String(n)); } catch (e) {} refresh(); }
+$('nivo').innerHTML = B.ui.nivoji.map((x, i) => '<button type="button" data-n="' + (i + 1) + '" title="' + esc(x[1]) + '">' + esc(x[0]) + '</button>').join('');
+$('nivo').querySelectorAll('button').forEach(b => b.onclick = () => setNivo(+b.dataset.n));
+$('foot').textContent = B.noga;
+const nav = $('tabs');
+for (const k in B.nacini) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.k = k;
+  b.innerHTML = '<b>' + esc(B.nacini[k].ime) + '</b><span>' + esc(B.nacini[k].uporaba) + '</span>';
+  b.onclick = () => { mode = k; buildParams(); }; nav.appendChild(b); }
+try { const v = localStorage.getItem('v7-tema'); if (v === 'dark' || v === 'light') document.documentElement.dataset.theme = v; } catch (e) {}
+$('btnTheme').onclick = () => { const v = curTheme() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = v; try { localStorage.setItem('v7-tema', v); } catch (e) {} updTheme(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updTheme);
+$('bPlay').onclick = () => { const R = sim(); if (t >= R.end) t = 0; playing = !playing; setPlay(); };
+$('bEvNext').onclick = () => { const R = sim(), i = curEv(R) + 1; playing = false; setPlay(); if (i < R.ev.length) { t = R.ev[i].c; evSel = i; } refresh(); };
+$('bEvPrev').onclick = () => { const R = sim(), k = curEv(R), i = k >= 0 && R.ev[k].c < t - 1e-6 ? k : k - 1; playing = false; setPlay(); if (i >= 0) { t = R.ev[i].c; evSel = i; } else { t = 0; evSel = -1; } refresh(); };
+$('bIns').onclick = () => { const R = sim(), i = trIdx(R, t); playing = false; setPlay(); t = i + 1 < R.trC.length ? R.trC[i + 1] : R.end; refresh(); };
+$('bInsPrev').onclick = () => { const R = sim(), i = trIdx(R, t); playing = false; setPlay(); t = R.trC[Math.max(0, R.trC[i] < t ? i : i - 1)]; refresh(); };
+$('bRestart').onclick = () => { t = 0; refresh(); };
+const okStep = d => { const o = cv._ok; if (!o) return; const cur = Math.min(tO, o.tEnd), e = o.tb * 1e-6;
+  let s = d > 0 ? o.steps.find(v => v > cur + e) : [...o.steps].reverse().find(v => v < cur - e);
+  if (d > 0 && cur >= o.tEnd - e) s = o.t0;
+  tO = s === undefined ? (d > 0 ? o.tEnd : o.t0) : s; playO = false; setPlayO(); refresh(); };
+$('bBitNext').onclick = () => okStep(1);
+$('bBitPrev').onclick = () => okStep(-1);
+$('bOkRestart').onclick = () => { const o = cv._ok; playO = false; setPlayO(); tO = o ? o.t0 : Infinity; refresh(); };
+$('bOkPlay').onclick = () => { const o = cv._ok; if (!o) return; if (!playO && tO >= o.tEnd - o.tb * 1e-6) tO = o.t0; playO = !playO; setPlayO(); refresh(); };
+$('bEx').onclick = () => { S = { ...DEF }; step = 'k8'; resetSim(); buildParams(); };
+$('selSpeed').onchange = e => { speed = +e.target.value; };
+for (const el of [cv, cvD]) el.addEventListener('click', e => { const g = el._geo;
+  if (mode === 'okvir' && el === cv && cv._ok) { const o = cv._ok, x = e.clientX - el.getBoundingClientRect().left;
+    tO = Math.max(o.t0, Math.min(o.tEnd, o.t0 + (x - o.LX) / (o.X1 - o.LX) * o.span)); playO = false; setPlayO(); refresh(); return; }
+  if (!g || mode !== 'prenos') return; const r = el.getBoundingClientRect(), x = e.clientX - r.left;
+  let nt = g.Xi ? g.Xi(x) : g.w0 + (x - g.LX) / (g.X1 - g.LX) * (g.w1 - g.w0); if (el === cvD) nt = Math.round(nt);
+  t = Math.max(0, Math.min(sim().end, nt)); playing = false; setPlay(); refresh(); });
+document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || mode === 'registri') return;
+  if (mode === 'okvir') { if (e.key === ' ') { e.preventDefault(); $('bOkPlay').click(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); $('bBitNext').click(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); $('bBitPrev').click(); } return; }
+  if (e.key === ' ') { e.preventDefault(); $('bPlay').click(); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); (e.shiftKey && nivo === 3 ? $('bIns') : $('bEvNext')).click(); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); (e.shiftKey && nivo === 3 ? $('bInsPrev') : $('bEvPrev')).click(); } });
+new ResizeObserver(() => refresh()).observe(cv.parentElement);
+setPlay(); setPlayO(); $('btnTheme').textContent = curTheme() === 'dark' ? B.ui.svetlo : B.ui.temno;
+let n0 = 1; try { n0 = +localStorage.getItem('v7-nivo') || 1; } catch (e) {}
+document.body.classList.add('n' + n0); nivo = n0;
+document.querySelectorAll('#nivo button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === nivo)));
+buildParams();
+requestAnimationFrame(frame);
+}
+else {
+  document.body.insertAdjacentHTML('afterbegin', '<p style="margin:16px 0;padding:12px 14px;border:2px solid #c2255c;border-radius:8px;background:#fff0f4;color:#14213d;font:15px/1.5 Arial,sans-serif">Manjka datoteka z besedili <b>V7_uart_besedila.js</b>. Shrani jo v isto mapo kot <b>V7_uart.html</b> in stran odpri iz te mape (ali odpri <b>V7_uart_samostojna.html</b>, ki ima besedila vgrajena).</p>');
+}
+</script>
+</body>
+</html>
