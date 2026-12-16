@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiMo v2 – cevovod</title>
+<meta name="claude:search" content="Interaktivni simulator 5-stopenjskega cevovoda procesorja MiMo v2 za predmet Organizacija računalnikov. Uporabnik napiše ali izbere program v zbirniku, izbere različico (brez zaščite, zaklenitev, premoščanje, napovedovanje skokov) in ga izvaja po ciklih. Prikazuje cevovodni diagram, stopnje s potmi premoščanja, registre, pomnilnik, statistiko CPI in tabele napovedovalnikov skokov.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700;800&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#070f26);--panel:light-dark(#ffffff,#0e1a3a);--band:#0b1f4b;--ink:light-dark(#0b1433,#eef2ff);--ink2:light-dark(#1C3D6E,#b9c8ef);
+--line:light-dark(#c9d3e8,#2a3a66);--soft:light-dark(#f1f4fb,#13224a);--acc:#e0115f;--acc2:light-dark(#2348c9,#8fb0ff);
+--if:light-dark(#fde7a6,#5a4a12);--id:light-dark(#c8e4f8,#173d5e);--ex:light-dark(#f8cfc0,#5e2a1d);--ma:light-dark(#d4ebc4,#244a1a);--wb:light-dark(#e2d5f3,#3b2a5c);
+--ok:light-dark(#137a3a,#6fdc96);--bad:light-dark(#c0123f,#ff7aa0);--st:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
+code,pre,textarea,.mono{font-family:"Red Hat Mono",ui-monospace,Consolas,monospace}
+button,select,input{font:inherit;color:inherit}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--band);color:#fff;padding-block:14px 12px;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+header .in{max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header h1{font-size:30px;font-weight:800;letter-spacing:-.01em}
+header p{margin:0;color:#c9d6ff;font-size:14px;flex:1 1 320px}
+.bar{max-width:1500px;margin:10px auto 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar label{font-size:13px;color:#c9d6ff;display:flex;gap:6px;align-items:center}
+.bar select,.bar input{background:#14306e;border:1px solid #3a5ab0;border-radius:8px;padding:8px 10px;color:#fff;min-height:40px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid #3a5ab0;border-radius:9px;overflow:hidden}
+.seg button{background:#14306e;border:0;color:#fff;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--acc);font-weight:700}
+.btn{background:#fff;color:var(--band);border:0;border-radius:9px;padding:8px 14px;min-height:40px;font-weight:700;cursor:pointer}
+.btn.sec{background:#14306e;color:#fff;border:1px solid #3a5ab0}
+.btn:focus-visible,.seg button:focus-visible,select:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+</style>
+<header>
+ <div class="in"><h1 id="t-naslov">MiMo v2 – cevovod</h1><p id="t-pod"></p></div>
+ <div class="bar">
+  <label><span id="l-prog">Program</span> <select id="selProg"></select></label>
+  <div class="seg" id="segVer" role="group" aria-label="Različica"></div>
+  <label id="wrapPred"><span id="l-pred">Napovedovalnik</span> <select id="selPred"></select></label>
+  <button class="btn sec" id="bReset">Ponastavi</button>
+  <button class="btn sec" id="bBack">◂ Nazaj</button>
+  <button class="btn" id="bStep">Korak ▸</button>
+  <button class="btn" id="bRun">Poženi ▸▸</button>
+  <label><span id="l-hitrost">Hitrost</span> <input id="inSpeed" type="range" min="1" max="60" value="12" style="width:110px;padding:0"></label>
+  <button class="btn sec" id="bCmp">Primerjava</button>
+ </div>
+</header>
+
+<style>
+main{max-width:1500px;margin:0 auto;padding-block:14px 30px;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:14px}
+@media(max-width:1000px){.top{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.card h2{font-size:18px;font-weight:700;margin-bottom:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.card h2 small{font:500 13px "Red Hat Text",sans-serif;color:var(--ink2)}
+.ed{display:grid;grid-template-columns:auto minmax(0,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden;height:300px;background:var(--soft)}
+.ed pre{margin:0;padding:8px 6px;text-align:right;color:var(--ink2);font-size:13px;line-height:19px;overflow:hidden;user-select:none;background:var(--panel);border-right:1px solid var(--line)}
+.ed textarea{border:0;resize:none;padding:8px 10px;font-size:13px;line-height:19px;background:transparent;white-space:pre;overflow:auto;outline:none;tab-size:8}
+.msg{font-size:13px;margin-top:8px;display:grid;gap:3px}
+.msg div{padding:4px 8px;border-radius:6px;background:var(--soft)}
+.msg .e{background:light-dark(#fde3ea,#4a1023);color:var(--bad);font-weight:600}
+.msg .w{border-left:3px solid #d99a00}
+.task{font-size:14px;margin-top:8px;display:grid;gap:6px}
+.task b{color:var(--ink2)}
+.lst{font-size:12.5px;max-height:220px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
+.lst table{border-collapse:collapse;width:100%}
+.lst td{padding:1px 6px;white-space:nowrap;border-bottom:1px solid var(--soft)}
+.lst td.a{color:var(--ink2);text-align:right}
+.chip{display:inline-block;font:700 10.5px "Red Hat Mono",monospace;padding:0 4px;border-radius:4px;margin-right:2px;color:#0b1433}
+.cIF{background:#fde7a6}.cID{background:#c8e4f8}.cEX{background:#f8cfc0}.cMA{background:#d4ebc4}.cWB{background:#e2d5f3}
+</style>
+<main>
+<section class="top">
+ <div class="card" id="cardProg">
+  <h2><span id="h-naslov">Program</span> <small id="h-opis"></small></h2>
+  <div class="ed"><pre id="gutter">1</pre><textarea id="src" spellcheck="false" aria-label="Izvorna koda"></textarea></div>
+  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+   <button class="btn" id="bAsm" style="background:var(--band);color:#fff">Prevedi</button>
+   <button class="btn sec" id="bIram" style="background:var(--soft);color:var(--ink);border:1px solid var(--line)">Kopiraj .iram</button>
+   <button class="btn sec" id="bOram" style="background:var(--soft);color:var(--ink);border:1px solid var(--line)">Kopiraj .oram</button>
+   <button class="btn sec" id="bOrig" style="background:var(--soft);color:var(--ink);border:1px solid var(--line)">Izvirni primer</button>
+   <span id="copyMsg" style="align-self:center;font-size:13px;color:var(--ink2)"></span>
+  </div>
+  <div class="msg" id="msgs"></div>
+  <div class="task" id="task"></div>
+  <div class="lst"><table id="listing"></table></div>
+ </div>
+
+ <div style="display:grid;gap:14px;align-content:start">
+<style>
+.dp{width:100%;height:auto;display:block}
+.dp text{font-family:"Red Hat Text",sans-serif;fill:var(--ink)}
+.dp .mono{font-family:"Red Hat Mono",monospace}
+.dp .lab{font-size:11px;fill:var(--ink2)}
+.dp .path{fill:none;stroke:var(--line);stroke-width:2}
+.dp .on{stroke-width:3.2}
+.dp .m14{font:600 14px "Red Hat Mono",monospace}.dp .m13{font:13px "Red Hat Mono",monospace}.dp .l13{font:13px "Red Hat Text",sans-serif;fill:var(--ink2)}
+.dp .hd{font:800 19px "Red Hat Display",sans-serif}.dp .bd{font:700 12.5px "Red Hat Text",sans-serif;fill:#fff}.dp .aa{font:700 13px "Red Hat Text",sans-serif}
+.dp .a-acc{fill:var(--acc2)}.dp .a-st{fill:var(--st)}.dp .a-jmp{fill:#b07a00}.dp .a-ok{fill:var(--ok)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:10px}
+.stat{background:var(--soft);border-radius:8px;padding:6px 10px}
+.stat b{display:block;font:800 22px "Red Hat Display",sans-serif}
+.stat span{font-size:12px;color:var(--ink2)}
+.ev{font-size:13.5px;display:grid;gap:3px;margin-top:8px}
+.ev div{padding:3px 8px;border-left:3px solid var(--line)}
+.ev .k-stall{border-color:var(--st);background:light-dark(#fdecea,#3a1513)}
+.ev .k-fwd{border-color:var(--acc2)}
+.ev .k-bad,.ev .k-stale{border-color:var(--bad);background:light-dark(#fde3ea,#4a1023)}
+.ev .k-ok{border-color:var(--ok)}
+.ev .k-jump{border-color:#d99a00}
+</style>
+  <div class="card">
+   <h2><span id="h-dp">Stopnje v tem ciklu</span> <small id="cycInfo"></small></h2>
+   <svg class="dp" id="dp" viewBox="0 0 980 330" role="img" aria-label="Stopnje cevovoda"></svg>
+   <div class="stats" id="stats"></div>
+   <div class="ev" id="events"></div>
+  </div>
+<style>
+.state{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media(max-width:640px){.state{grid-template-columns:minmax(0,1fr)}}
+.rt{border-collapse:collapse;width:100%;font-size:13px}
+.rt td,.rt th{padding:2px 6px;border-bottom:1px solid var(--soft);text-align:right;white-space:nowrap}
+.rt th{text-align:left;color:var(--ink2);font-weight:500}
+.rt tr.ch td{background:light-dark(#fff3c4,#4a3d0a);font-weight:700}
+.fl{display:flex;gap:6px;margin:6px 0 8px;flex-wrap:wrap}
+.fl span{font:700 13px "Red Hat Mono",monospace;padding:2px 8px;border-radius:6px;border:1px solid var(--line)}
+.fl span.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+</style>
+  <div class="card state">
+   <div><h2 id="h-reg">Registri</h2><div class="fl" id="flags"></div><table class="rt mono" id="regs"></table></div>
+   <div><h2 id="h-mem">Operandni pomnilnik</h2><div class="scroll" style="max-height:260px;overflow-y:auto"><table class="rt mono" id="mem"></table></div></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.pd{border-collapse:separate;border-spacing:0;font-size:12px}
+.pd th,.pd td{border-right:1px solid var(--soft);border-bottom:1px solid var(--soft);padding:0;text-align:center;min-width:34px;height:24px}
+.pd th{font:600 11px "Red Hat Mono",monospace;color:var(--ink2);cursor:pointer;position:sticky;top:0;background:var(--panel)}
+.pd th.cur{background:var(--acc);color:#fff}
+.pd td.lab{position:sticky;left:0;background:var(--panel);text-align:left;padding:0 8px;white-space:nowrap;font:12.5px "Red Hat Mono",monospace;min-width:210px;z-index:1;border-right:2px solid var(--line)}
+.pd td.lab.ncr{color:var(--ink2);font-style:italic}
+.pd td.lab.flr{text-decoration:line-through;color:var(--ink2)}
+.pd td.c{font:600 11px "Red Hat Mono",monospace;color:#0b1433}
+.pd td.col{box-shadow:inset 2px 0 0 var(--acc),inset -2px 0 0 var(--acc)}
+.sIF{background:#fde7a6}.sID{background:#c8e4f8}.sEX{background:#f8cfc0}.sMA{background:#d4ebc4}.sWB{background:#e2d5f3}
+.pd td.st{background:repeating-linear-gradient(135deg,#ffd9d6 0 4px,#fff 4px 8px);color:#b3261e}
+.pd td.fl{background:repeating-linear-gradient(45deg,#e5e7ee 0 4px,#fff 4px 8px);color:#5a6380;text-decoration:line-through}
+.pd td.nc{opacity:.45}
+.pd td.ok{box-shadow:inset 0 -3px 0 #137a3a}
+.pd td.bad{box-shadow:inset 0 -3px 0 #c0123f}
+.pd sup{font-size:9px;color:#2348c9;font-weight:700}
+.lg{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;margin-top:8px;color:var(--ink2)}
+.lg span{display:flex;gap:5px;align-items:center}
+.lg i{display:inline-block;width:30px;height:18px;border-radius:3px;font:600 10px/18px "Red Hat Mono",monospace;text-align:center;font-style:normal;color:#0b1433}
+</style>
+<section class="card">
+ <h2><span id="h-diag">Cevovodni diagram</span> <small id="diagInfo"></small>
+  <span style="margin-left:auto;display:flex;gap:6px;align-items:center;font:500 13px 'Red Hat Text'"><span id="l-okno">Okno</span>
+   <select id="selWin" style="padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--panel)"><option value="30">30</option><option value="60">60</option><option value="120">120</option><option value="0">vsi</option></select></span></h2>
+ <div class="scroll" id="diagWrap" style="max-height:440px;overflow:auto"><table class="pd" id="diag"></table></div>
+ <div class="lg" id="legend"></div>
+</section>
+
+<style>
+.ptabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pt{border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.pt h3{font-size:13.5px;margin-bottom:4px;display:flex;justify-content:space-between;gap:6px}
+.pt h3 em{font:600 11px "Red Hat Mono",monospace;font-style:normal;color:var(--acc)}
+.pt table{border-collapse:collapse;width:100%;font:12px "Red Hat Mono",monospace}
+.pt td{padding:1px 4px;border-bottom:1px solid var(--soft)}
+.pt td:first-child{color:var(--ink2);width:2em}
+.pt tr.ix td{background:light-dark(#fff3c4,#4a3d0a);font-weight:700}
+.pt tr.up td{outline:2px solid var(--acc);outline-offset:-2px}
+.pt .s2{display:inline-block;min-width:22px;padding:0 4px;border-radius:4px;text-align:center}
+.s2-0{background:light-dark(#dfe5f2,#2a3a66)}.s2-1{background:light-dark(#c4cfe9,#34508a)}.s2-2{background:light-dark(#f4c3d3,#6a2440)}.s2-3{background:#e0115f;color:#fff}
+.post{font-size:13.5px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 18px}
+.post div{padding:4px 0;border-bottom:1px solid var(--soft)}
+.post b{color:var(--ink)}
+</style>
+<section class="card" id="cardPred">
+ <h2><span id="h-tab">Tabele napovedovalnikov</span> <small id="predInfo"></small></h2>
+ <div class="ptabs" id="ptabs"></div>
+</section>
+<section class="card">
+ <details><summary style="cursor:pointer"><h2 id="h-post" style="display:inline">Posebnosti MiMo v2</h2> <small style="color:var(--ink2)" id="postSum"></small></summary>
+ <div class="post" id="post" style="margin-top:10px"></div></details>
+ <p style="font-size:13px;color:var(--ink2);margin:10px 0 0" id="help"></p>
+</section>
+</main>
+
+<style>
+#modal{position:fixed;inset:0;background:rgba(7,15,38,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+#modal .box{background:var(--panel);border-radius:12px;max-width:980px;width:100%;max-height:90vh;overflow:auto;padding:16px}
+.ct{border-collapse:collapse;width:100%;font-size:14px}
+.ct th,.ct td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.ct th:first-child,.ct td:first-child{text-align:left}
+.ct td.best{color:var(--ok);font-weight:800}
+.ct td.diff{color:var(--bad);font-weight:700}
+.bar2{height:10px;background:var(--acc2);border-radius:3px;display:inline-block;vertical-align:middle;margin-left:6px}
+</style>
+<div id="modal" hidden><div class="box"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><h2 id="m-naslov" style="font-size:20px">Primerjava</h2><button class="btn" id="bClose" style="background:var(--band);color:#fff">Zapri</button></div>
+<div class="scroll" style="margin-top:10px"><table class="ct" id="cmpT"></table></div><p id="m-opomba" style="font-size:13px;color:var(--ink2)"></p></div></div>
+
+<script src="MiMo2_cevovod_besedila.js"></script>
+<script src="MiMo2_cevovod_programi.js"></script>
+<script src="MiMo2_cevovod_jedro.js"></script>
+<script>
+{
+const B = window.MIMO2_BESEDILA, PR = window.MIMO2_PROGRAMI, M = window.MiMo2;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hx = (v, n) => '0x' + (v >>> 0).toString(16).padStart(n || 8, '0');
+const ST = ['IF', 'ID', 'EX', 'MA', 'WB'];
+let S = { prog: null, ver: '2.2', pred: 2, asm: null, m: null, timer: null, maxC: 1500, win: 30 };
+const store = { get(k) { try { return localStorage.getItem('mimo2c_' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('mimo2c_' + k, v); } catch (e) {} } };
+
+/* ---------- statična besedila ---------- */
+$('t-naslov').textContent = B.naslov; $('t-pod').textContent = B.podnaslov; document.title = B.naslov;
+$('l-prog').textContent = B.oznake.program; $('l-pred').textContent = B.oznake.napovedovalnik; $('l-hitrost').textContent = B.oznake.hitrost;
+for (const [id, k] of [['bOrig', 'izvirni'], ['bReset', 'ponastavi'], ['bBack', 'nazaj'], ['bStep', 'korak'], ['bRun', 'tek'], ['bAsm', 'prevedi'], ['bIram', 'kopirajIram'], ['bOram', 'kopirajOram'], ['bClose', 'zapri']]) $(id).textContent = B.gumbi[k];
+$('bCmp').textContent = B.gumbi.primerjaj;
+$('h-dp').textContent = B.oznake.podatkovna; $('h-reg').textContent = B.oznake.registri; $('h-mem').textContent = B.oznake.pomnilnik;
+$('h-diag').textContent = B.oznake.diagram; $('h-tab').textContent = B.oznake.tabele; $('h-post').textContent = B.oznake.posebnosti; $('help').textContent = B.pomoc;
+$('post').innerHTML = B.posebnosti.map(([a, b]) => `<div><b>${esc(a)}.</b> ${esc(b)}</div>`).join('');
+$('postSum').textContent = '(' + B.posebnosti.length + ')';
+$('legend').innerHTML = B.legenda.map(([c, t, d]) => `<span><i class="s${t} ${c === 'fw' ? '' : c}" style="${c === 'st' ? 'background:repeating-linear-gradient(135deg,#ffd9d6 0 4px,#fff 4px 8px);color:#b3261e' : c === 'fl' ? 'background:repeating-linear-gradient(45deg,#e5e7ee 0 4px,#fff 4px 8px);text-decoration:line-through' : c === 'nc' ? 'opacity:.45' : c === 'ok' ? 'box-shadow:inset 0 -3px 0 #137a3a' : c === 'bad' ? 'box-shadow:inset 0 -3px 0 #c0123f' : ''}">${t}${c === 'fw' ? '<sup>EX</sup>' : ''}</i>${esc(d)}</span>`).join('');
+// programi
+const groups = {}; PR.forEach(p => (groups[p.skupina] = groups[p.skupina] || []).push(p));
+$('selProg').innerHTML = Object.keys(groups).map(g => `<optgroup label="${esc(g)}">${groups[g].map(p => `<option value="${p.id}">${esc(p.naslov)}</option>`).join('')}</optgroup>`).join('');
+$('segVer').innerHTML = Object.keys(B.verzije).map(v => `<button data-v="${v}" title="${esc(B.verzije[v].opis)}">${esc(B.verzije[v].ime)}</button>`).join('');
+$('selPred').innerHTML = B.napovedovalniki.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join('');
+
+/* ---------- urejevalnik ---------- */
+const src = $('src'), gut = $('gutter');
+function gutter() { const n = src.value.split('\n').length; let s = ''; for (let i = 1; i <= n; i++) s += i + '\n'; gut.textContent = s; gut.scrollTop = src.scrollTop; }
+src.addEventListener('input', () => { gutter(); store.set('src_' + S.prog.id, src.value); });
+src.addEventListener('scroll', () => { gut.scrollTop = src.scrollTop; });
+src.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); const a = src.selectionStart; src.setRangeText('\t', a, src.selectionEnd, 'end'); gutter(); } });
+
+function loadProg(id, keepVer) {
+  stop(); S.prog = PR.find(p => p.id === id) || PR[0]; $('selProg').value = S.prog.id;
+  src.value = store.get('src_' + S.prog.id) || S.prog.koda; gutter();
+  if (!keepVer) { S.ver = S.prog.ver; S.pred = S.prog.pred; }
+  S.maxC = S.prog.maxCikli || 1500;
+  $('h-naslov').textContent = S.prog.naslov; $('h-opis').textContent = '';
+  $('task').innerHTML = `<div><b>${esc(B.oznake.opis)}:</b> ${esc(S.prog.opis)}</div>` + (S.prog.naloga ? `<div><b>${esc(B.oznake.naloga)}:</b> ${esc(S.prog.naloga)}</div>` : '');
+  try { if (location.hash !== '#' + S.prog.id) history.replaceState(null, '', '#' + S.prog.id); } catch (e) {}
+  assemble();
+}
+function assemble() {
+  stop(); S.asm = M.assemble(src.value);
+  const ms = S.asm.errors.map(e => `<div class="e">${esc(B.oznake.sporocila)} – vrstica ${e.line}: ${esc(e.msg)}</div>`)
+    .concat(S.asm.warnings.map(e => `<div class="w">vrstica ${e.line}: ${esc(e.msg)}</div>`));
+  $('msgs').innerHTML = ms.join('');
+  $('listing').innerHTML = S.asm.listing.map(l => `<tr data-a="${l.addr}"><td class="a">${l.addr}</td><td class="st"></td><td>${hx(l.word)}</td><td>${esc(l.src.replace(/\s*@.*/, ''))}</td></tr>`).join('');
+  reset();
+}
+function reset() { stop(); S.m = new M.Machine(S.asm, { ver: S.ver, method: S.pred }); render(); }
+
+/* ---------- izvajanje ---------- */
+function step() { if (S.m.done || S.m.cycle > S.maxC) { stop(); render(); return false; } S.m.step(); return true; }
+function back() { stop(); const target = S.m.cycle - 2; const m = new M.Machine(S.asm, { ver: S.ver, method: S.pred }); while (m.cycle <= target) m.step(); S.m = m; render(); }
+function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; } $('bRun').textContent = B.gumbi.tek; }
+function run() {
+  if (S.timer) { stop(); return; }
+  $('bRun').textContent = B.gumbi.ustavi;
+  S.timer = setInterval(() => { const sp = +$('inSpeed').value; const n = sp > 40 ? (sp - 40) * 10 : 1; let ok = true; for (let i = 0; i < n && ok; i++) ok = step(); render(); if (!ok) stop(); }, 1000 / Math.min(+$('inSpeed').value, 40));
+}
+function jumpTo(c) { stop(); const m = new M.Machine(S.asm, { ver: S.ver, method: S.pred }); while (m.cycle <= c && !m.done) m.step(); S.m = m; render(); }
+
+/* ---------- prikaz ---------- */
+function dis(id) { const r = rowInfo[id]; return r ? r.pc + ': ' + M.disasm(r.word) : '#' + id; }
+let rowInfo = {};
+function render() {
+  const m = S.m, H = m.hist, last = H[H.length - 1];
+  document.querySelectorAll('#segVer button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.ver));
+  $('selPred').value = S.pred; $('wrapPred').style.opacity = S.ver === '2.3' ? 1 : .4; $('selPred').disabled = S.ver !== '2.3';
+  rowInfo = {}; for (const r of H) r.st.forEach(x => { if (x && x.id && !rowInfo[x.id]) rowInfo[x.id] = { pc: x.pc, word: x.word }; });
+  const cyc = last ? last.c : 0;
+  $('cycInfo').textContent = `${B.oznake.cikel} ${cyc}` + (m.done ? ' · ' + B.oznake.konec : m.cycle > S.maxC ? ' · ' + B.oznake.maks : '') + ' · ' + B.verzije[S.ver].opis;
+  drawDP(last); drawStats(); drawEvents(last); drawState(last); drawDiag(); drawPred(last); markListing(last);
+}
+function drawStats() {
+  const m = S.m, st = m.stats, c = m.hist.length, ret = st.retired;
+  const items = [[c, B.oznake.cikel], [ret, B.oznake.ukazi], [ret ? (c / ret).toFixed(2) : '–', B.oznake.cpi], [st.stall, B.oznake.zaklenitve + (st.stall ? ` (RAW ${st.stallRaw + st.stallStr}, zast. ${st.stallFlags}, load ${st.stallLoad})` : '')], [st.flush + st.jumpPen, B.oznake.izlocitve]];
+  if (S.ver === '2.3') items.push([m.P.wrong + ' / ' + m.P.total, B.oznake.napacne + ' (' + B.napovedovalniki[S.pred] + ')']);
+  $('stats').innerHTML = items.map(([v, l]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+}
+function fmt(t, o) { return t.replace(/\{(\w+)\}/g, (_, k) => o[k] !== undefined ? o[k] : ''); }
+function drawEvents(r) {
+  if (!r) { $('events').innerHTML = ''; return; }
+  const D = B.dogodki, u = id => '«' + dis(id) + '»', out = [];
+  for (const e of r.ev) {
+    let t = '', cl = '';
+    switch (e.k) {
+      case 'stall_raw': case 'stall_str': case 'stall_load': t = fmt(D[e.k], { u: u(e.u), p: u(e.p), r: e.r, s: e.s }); cl = 'k-stall'; break;
+      case 'stall_flags': t = fmt(D.stall_flags, { u: u(e.u), p: u(e.p) }); cl = 'k-stall'; break;
+      case 'fwd': t = fmt(D.fwd, { u: u(e.u), op: e.op, s: e.s }); cl = 'k-fwd'; break;
+      case 'staleRead': t = fmt(D.staleRead, { u: u(e.u), r: e.r, p: u(e.p), s: e.s }); cl = 'k-stale'; break;
+      case 'jump': t = fmt(D.jump, { u: u(e.u), t: e.t }); cl = 'k-jump'; break;
+      case 'predIF': t = fmt(D.predIF, { u: u(e.u), pc: e.pc, p: e.p ? 'skoči' : 'ne skoči' }); cl = 'k-jump'; break;
+      case 'predOK': t = fmt(D.predOK, { u: u(e.u), a: e.a ? '(skok izveden)' : '(skok ni izveden)' }); cl = 'k-ok'; break;
+      case 'predBad': t = fmt(D.predBad, { u: u(e.u), a: e.a ? '(skok izveden)' : '(skok ni izveden)', t: e.t }) + (e.ifJump ? D.predBadIF : ''); cl = 'k-bad'; break;
+      case 'ucond23': t = fmt(D.ucond23, { u: u(e.u) }); cl = 'k-jump'; break;
+      case 'nc': t = fmt(D.nc, { u: u(e.u) }); break;
+      case 'store': t = fmt(D.store, { a: e.a, v: e.v }); break;
+      case 'wb': t = fmt(D.wb, { r: e.r, v: e.v }); break;
+      case 'flags': t = fmt(D.flags, e); break;
+    }
+    if (t) out.push(`<div class="${cl}">${esc(t)}</div>`);
+  }
+  $('events').innerHTML = out.length ? out.join('') : `<div>${esc(D.nic)}</div>`;
+}
+function drawState(r) {
+  const m = S.m, prev = m.hist.length > 1 ? m.hist[m.hist.length - 2].R : new Array(8).fill(0);
+  $('regs').innerHTML = `<tr><th>reg</th><th>hex</th><th>dec</th></tr>` + m.R.map((v, i) => `<tr class="${r && r.wb && r.wb.r === i ? 'ch' : ''}"><th>r${i}</th><td>${hx(v)}</td><td>${v | 0}</td></tr>`).join('') +
+    `<tr><th>PC</th><td>${m.PC}</td><td></td></tr><tr><th>LR</th><td>${m.LR}</td><td></td></tr>`;
+  $('flags').innerHTML = ['N', 'Z', 'C', 'V'].map(f => `<span class="${m.F[f] ? 'on' : ''}">${f}=${m.F[f]}</span>`).join('') + (S.ver === '2.1' ? '<span title="v2.1: N in V zamenjani">N↔V</span>' : '');
+  const n = Math.max(16, (S.asm.data || []).length, ...[...m.mem.keys()].map(k => k + 1)); const lim = Math.min(n, 256);
+  let h = '<tr><th>naslov</th><th>hex</th><th>dec</th></tr>';
+  for (let a = 0; a < lim; a++) { const v = m.mem.get(a) || 0; h += `<tr class="${r && r.store && r.store.a === a ? 'ch' : ''}"><th>${a}</th><td>${hx(v)}</td><td>${v | 0}</td></tr>`; }
+  $('mem').innerHTML = h;
+}
+function markListing(r) {
+  document.querySelectorAll('#listing tr').forEach(tr => { tr.children[1].innerHTML = ''; });
+  if (!r) return;
+  r.st.forEach((x, k) => { if (!x || !x.word) return; const tr = document.querySelector(`#listing tr[data-a="${x.pc}"]`); if (tr && !(k === 0 && r.flush)) tr.children[1].innerHTML += `<span class="chip c${ST[k]}">${ST[k]}</span>`; });
+}
+function cellClass(r, k, id) {
+  const cls = ['s' + ST[k]]; let txt = ST[k], sup = '';
+  if (k === 0 && r.flush) cls.push('fl');
+  if (r.stall && (k === 0 || k === 1)) cls.push('st');
+  const x = r.st[k]; if (k >= 1 && x && x.cm === false && x.word) cls.push('nc');
+  if (k === 1 && !r.stall) { const f = r.ev.filter(e => e.k === 'fwd').map(e => e.s); if (f.length) sup = [...new Set(f)].join(','); }
+  if (k === 0 && r.newPred && !r.flush) sup = r.newPred.p ? 'T' : 'N';
+  if (k === 1 && r.pred) cls.push(r.pred.wrong ? 'bad' : 'ok');
+  return { cls: cls.join(' '), txt, sup };
+}
+function drawDiag() {
+  const H = S.m.hist; const win = S.win || Math.min(H.length, 400);
+  const c0 = Math.max(0, H.length - win), sub = H.slice(c0);
+  const ids = new Set(); sub.forEach(r => r.ids.forEach(id => { if (id) ids.add(id); }));
+  const rows = [...ids].sort((a, b) => a - b);
+  const flushedIds = new Set(); H.forEach(r => { if (r.flush && r.ids[0]) flushedIds.add(r.ids[0]); });
+  const ncIds = new Set(); H.forEach(r => { const x = r.st[1]; if (x && x.cm === false && x.word) ncIds.add(x.id); });
+  const lastC = H.length ? H[H.length - 1].c : 0;
+  let h = '<tr><th style="position:sticky;left:0;z-index:2;text-align:left;padding:0 8px">PC: ukaz</th>' + sub.map(r => `<th data-c="${r.c}" class="${r.c === lastC ? 'cur' : ''}">${r.c}</th>`).join('') + '</tr>';
+  for (const id of rows) {
+    const ri = rowInfo[id]; if (!ri) continue;
+    h += `<tr><td class="lab ${flushedIds.has(id) ? 'flr' : ncIds.has(id) ? 'ncr' : ''}">${ri.pc}: ${esc(M.disasm(ri.word))}</td>`;
+    for (const r of sub) {
+      const k = r.ids.indexOf(id);
+      if (k < 0) { h += `<td${r.c === lastC ? ' class="col"' : ''}></td>`; continue; }
+      const c = cellClass(r, k, id);
+      h += `<td class="c ${c.cls}${r.c === lastC ? ' col' : ''}">${c.txt}${c.sup ? `<sup>${c.sup}</sup>` : ''}</td>`;
+    }
+    h += '</tr>';
+  }
+  $('diag').innerHTML = h;
+  $('diagInfo').textContent = rows.length + ' ukazov · cikli ' + (sub[0] ? sub[0].c : 0) + '–' + lastC;
+  const w = $("diagWrap"); w.scrollLeft = w.scrollWidth; w.scrollTop = w.scrollHeight;
+}
+/* podatkovna pot (SVG) */
+function drawDP(r) {
+  const svg = $('dp'), X = [8, 204, 400, 596, 792], W = 180, col = ['var(--if)', 'var(--id)', 'var(--ex)', 'var(--ma)', 'var(--wb)'];
+  const on = (c, cond) => cond ? `style="stroke:${c}" class="path on"` : 'class="path"';
+  const T = (x, y, t, c) => `<text x="${x}" y="${y}" class="${c || ''}">${esc(t)}</text>`;
+  const M14 = 'm14', M13 = 'm13', L13 = 'l13';
+  let s = `<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>`;
+  const stallAt = k => { const h = S.m.hist[S.m.hist.length - k]; return !!(h && h.stall); };
+  for (let k = 0; k < 5; k++) {
+    const x = r && r.st[k]; let label = '—', badge = '', bcol = '';
+    if (x && x.word) label = x.pc + ': ' + M.disasm(x.word);
+    if (r) {
+      if (k === 0 && r.flush) { badge = 'izločen'; bcol = '#5a6380'; }
+      if (r.stall && k <= 1) { badge = 'zaklenitev'; bcol = '#b3261e'; }
+      if (k >= 2 && stallAt(k) && !(x && x.word)) { badge = 'mehurček'; bcol = '#b3261e'; }
+      if (k >= 1 && x && x.word && x.cm === false) { badge = 'pogoj ni izpolnjen'; bcol = '#5a6380'; }
+    }
+    s += `<rect x="${X[k]}" y="34" width="${W}" height="168" rx="10" fill="${col[k]}" stroke="var(--line)"/>`;
+    s += T(X[k] + 10, 58, ST[k], 'hd') + T(X[k] + 46, 57, B.kratko[k], L13);
+    s += T(X[k] + 10, 84, label.length > 22 ? label.slice(0, 21) + '…' : label, M14);
+    if (badge) s += `<rect x="${X[k] + 10}" y="94" width="${badge.length * 7.4 + 14}" height="21" rx="5" fill="${bcol}"/>` + T(X[k] + 17, 109, badge, 'bd');
+    if (k < 4) s += `<rect x="${X[k] + W + 4}" y="34" width="8" height="168" fill="var(--band)" opacity=".85"/>`;
+  }
+  if (r) {
+    const lines = [[], [], [], [], []];
+    lines[0].push('PC = ' + r.PC + (r.redirect !== null ? '  → ' + r.redirect : ''));
+    if (r.newPred) lines[0].push('napoved: ' + (r.newPred.p ? 'skoči' : 'ne skoči'));
+    if (r.ev.some(e => e.k === 'ucond23')) lines[0].push('brezpog. skok v IF');
+    if (r.idv && !r.stall && r.st[1] && r.st[1].word) { const v = r.idv; lines[1].push(`Rs: r${v.rs} = ${v.vRs | 0}`); if (v.usesRt) lines[1].push(`Rt: r${v.rt} = ${v.vRt | 0}`); if (v.isStrD) lines[1].push(`Rd: r${v.rd} = ${v.vRd | 0}`); }
+    if (r.pred) lines[1].push('preveri napoved: ' + (r.pred.wrong ? 'NAPAČNA' : 'pravilna'));
+    if (r.exv && r.st[2] && r.st[2].word && r.st[2].cm) lines[2].push(`${r.exv.A | 0} ${B.aluop[r.exv.op]} ${r.exv.B | 0} = ${r.exv.r | 0}`);
+    const fl = r.ev.find(e => e.k === 'flags'); if (fl) lines[2].push(`NZCV ← ${fl.N}${fl.Z}${fl.C}${fl.V}`);
+    if (r.store) lines[3].push(`M[${r.store.a}] ← ${r.store.v | 0}`);
+    const w3 = r.st[3] && r.st[3].word >>> 25; if (r.st[3] && r.st[3].cm && [29, 30, 31].includes(w3)) lines[3].push('ldr: beri M');
+    if (r.wb) lines[4].push(`r${r.wb.r} ← ${r.wb.v | 0}`);
+    lines.forEach((L, k) => L.slice(0, 3).forEach((t, i) => { s += T(X[k] + 10, 138 + i * 19, t, M13); }));
+  }
+  const f = r && !r.stall ? r.ev.filter(e => e.k === 'fwd').map(e => e.s) : [];
+  const yb = { EX: 228, MA: 248, WB: 268 };
+  if (S.ver === '2.2' || S.ver === '2.3') for (const k of ['EX', 'MA', 'WB']) {
+    const act = f.includes(k), xs = X[ST.indexOf(k)] + W / 2;
+    s += `<path d="M${xs} 202 V${yb[k]} H${X[1] + W - 24} V204" ${on('var(--acc2)', act)} marker-end="url(#ar)"/>`;
+    s += T(k === 'WB' ? xs - 150 : xs + 6, yb[k] - 4, 'premoščanje iz ' + k, act ? 'aa a-acc' : L13);
+  }
+  const stl = r && r.stall;
+  s += `<path d="M${X[1] + 50} 202 V298 H${X[0] + 40} V204" ${on('var(--st)', stl)} marker-end="url(#ar)" stroke-dasharray="${stl ? '' : '5 4'}"/>`;
+  s += T(X[0] + 50, 293, S.ver === '2.0' ? 'v2.0: ni enote za nevarnosti' : 'zaklenitev: zadrži PC in IF/ID, mehurček v EX' + (stl ? ' – ' + { raw: 'RAW', str: 'str (Rd)', flags: 'zastavice', load: 'load-use' }[r.stall] : ''), stl ? 'aa a-st' : L13);
+  const jmp = r && (r.flush || r.redirect !== null);
+  s += `<path d="M${X[1] + 120} 34 V14 H${X[0] + 150} V32" ${on('#d99a00', jmp)} marker-end="url(#ar)"/>`;
+  s += T(X[1] + 130, 22, S.ver === '2.3' ? 'napačna napoved: izloči IF, popravi PC' : 'skok v ID: nov PC, izloči ukaz v IF', jmp ? 'aa a-jmp' : L13);
+  const wbo = r && r.wb;
+  s += `<path d="M${X[4] + W / 2} 202 V324 H${X[1] + 24} V204" ${on('var(--ok)', wbo)} marker-end="url(#ar)"/>`;
+  s += T(X[2] - 40, 319, 'vpis v registrski niz ob koncu WB' + (wbo ? ': r' + r.wb.r + ' ← ' + (r.wb.v | 0) : '') + ' – ID ga prebere v naslednjem ciklu', wbo ? 'aa a-ok' : L13);
+  svg.setAttribute('viewBox', '0 0 980 334');
+  svg.innerHTML = s;
+}
+/* tabele napovedovalnikov */
+function drawPred(r) {
+  const card = $('cardPred'); card.hidden = S.ver !== '2.3'; if (card.hidden) return;
+  const P = S.m.P, sel = S.pred, upd = r && r.pred ? r.pred.pc & 7 : -1, nxt = S.m.prevPred ? S.m.prevPred.pc & 7 : (r && r.newPred ? r.newPred.pc & 7 : -1);
+  const s2 = v => `<span class="s2 s2-${v}" title="${B.tabele.stanja[v]}">${v.toString(2).padStart(2, '0')}</span>`;
+  const tab = (title, arr, fmtv, hi, active, note) => `<div class="pt" style="${active ? 'border-color:var(--acc);border-width:2px' : ''}"><h3>${esc(title)}${note ? `<em>${esc(note)}</em>` : ''}</h3><table>${arr.map((v, i) => `<tr class="${i === hi ? 'ix' : ''}"><td>${i.toString(2).padStart(3, '0')}</td><td>${fmtv(v)}</td></tr>`).join('')}</table></div>`;
+  const b3 = v => v.toString(2).padStart(3, '0');
+  const pcx = nxt;
+  let h = '';
+  h += tab(B.tabele.t1, P.t1, v => v, pcx, sel === 1, 'PC mod 8');
+  h += tab(B.tabele.t2, P.t2, s2, pcx, sel === 2, 'PC mod 8');
+  h += tab(B.tabele.lht, P.lht, b3, pcx, sel === 3, 'lok. zgodovina');
+  h += tab(B.tabele.lpt, P.lpt, s2, pcx >= 0 ? P.lht[pcx] : -1, sel === 3, 'indeks = LHT');
+  h += tab(B.tabele.c22 + P.g2 + ' (GHR=' + P.g2.toString(2).padStart(2, '0') + ')', P.c22[P.g2], s2, pcx, sel === 4, 'PC mod 8');
+  h += tab(B.tabele.gpt + ' (GHR=' + b3(P.g3) + ')', P.gpt, s2, P.g3, sel === 5, 'indeks = GHR');
+  h += tab(B.tabele.cpt, P.cpt, s2, P.g3, sel === 5, '1x: GPT, 0x: LPT');
+  h += tab(B.tabele.lptT, P.lptT, s2, pcx >= 0 ? P.lhtT[pcx] : -1, sel === 5, 'indeks = LHT');
+  $('ptabs').innerHTML = h;
+  $('predInfo').textContent = (pcx >= 0 ? 'označena vrstica = skok na PC ' + (S.m.prevPred ? S.m.prevPred.pc : r.newPred.pc) + ' · ' : '') + 'napačne/vse: ' + P.wrong + '/' + P.total;
+}
+/* primerjava */
+function compare() {
+  const cfgs = [['2.0', 0], ['2.1', 0], ['2.2', 0]].concat([0, 1, 2, 3, 4, 5].map(k => ['2.3', k]));
+  const res = cfgs.map(([v, k]) => { const m = new M.Machine(S.asm, { ver: v, method: k }); m.run(S.maxC); return { v, k, m, c: m.hist.length, key: m.R.join(',') + '|' + [...m.mem.entries()].sort((a, b) => a[0] - b[0]).map(e => e.join(':')).join(',') }; });
+  const ref = res[1].key, best = Math.min(...res.map(x => x.c)), mx = Math.max(...res.map(x => x.c));
+  const C = B.primerjava;
+  $('m-naslov').textContent = C.naslov + ': ' + S.prog.naslov;
+  $('cmpT').innerHTML = '<tr>' + C.stolpci.map(c => `<th>${esc(c)}</th>`).join('') + '</tr>' + res.map(x => {
+    const st = x.m.stats, name = B.verzije[x.v].ime + (x.v === '2.3' ? ' · ' + B.napovedovalniki[x.k] : '');
+    return `<tr><td>${esc(name)}</td><td class="${x.c === best ? 'best' : ''}">${x.c}${x.m.done ? '' : '+'}<span class="bar2" style="width:${Math.round(80 * x.c / mx)}px"></span></td><td>${st.retired}</td><td>${(x.c / Math.max(1, st.retired)).toFixed(2)}</td><td>${st.stall}</td><td>${st.flush + st.jumpPen}</td><td>${x.v === '2.3' ? x.m.P.wrong + ' / ' + x.m.P.total : '–'}</td><td class="${x.key === ref ? '' : 'diff'}">${x.key === ref ? C.enak : C.razlicen}</td></tr>`;
+  }).join('');
+  $('m-opomba').textContent = C.opomba; $('modal').hidden = false; $('bClose').focus();
+}
+function copy(txt, btn) {
+  const done = ok => { $('copyMsg').textContent = ok ? 'kopirano' : 'izberi besedilo in kopiraj ročno'; setTimeout(() => $('copyMsg').textContent = '', 2500); };
+  try { navigator.clipboard.writeText(txt).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+}
+function iramText(words) { let s = 'v2.0 raw\n'; words.forEach((w, i) => { s += (w >>> 0).toString(16) + (i % 8 === 7 ? '\n' : ' '); }); return s.trim() + '\n'; }
+
+/* ---------- dogodki ---------- */
+$('selProg').addEventListener('change', e => loadProg(e.target.value));
+$('segVer').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ver = b.dataset.v; reset(); });
+$('selPred').addEventListener('change', e => { S.pred = +e.target.value; reset(); });
+$('bAsm').addEventListener('click', assemble);
+$('bOrig').addEventListener('click', () => { try { localStorage.removeItem('mimo2c_src_' + S.prog.id); } catch (e) {} src.value = S.prog.koda; gutter(); assemble(); });
+$('bReset').addEventListener('click', reset);
+$('bStep').addEventListener('click', () => { stop(); step(); render(); });
+$('bBack').addEventListener('click', back);
+$('bRun').addEventListener('click', run);
+$('bCmp').addEventListener('click', compare);
+$('bClose').addEventListener('click', () => { $('modal').hidden = true; });
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('modal').hidden = true; });
+$('selWin').addEventListener('change', e => { S.win = +e.target.value; drawDiag(); });
+$('diag').addEventListener('click', e => { const th = e.target.closest('th[data-c]'); if (th) jumpTo(+th.dataset.c); });
+$('bIram').addEventListener('click', () => copy(iramText(S.asm.words)));
+$('bOram').addEventListener('click', () => copy(iramText(S.asm.data)));
+document.addEventListener('keydown', e => {
+  if (e.target === src || e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); stop(); step(); render(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+  else if (e.key === 'r' || e.key === 'R') reset();
+  else if (e.key === 'Escape') $('modal').hidden = true;
+});
+window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id && id !== S.prog.id && PR.some(p => p.id === id)) loadProg(id); });
+const h0 = location.hash.slice(1);
+loadProg(PR.some(p => p.id === h0) ? h0 : 'xs_A');
+}
+</script>
+</body>
+</html>
