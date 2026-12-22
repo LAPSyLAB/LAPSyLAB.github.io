@@ -14,6 +14,7 @@
 --if:light-dark(#fde7a6,#5a4a12);--id:light-dark(#c8e4f8,#173d5e);--ex:light-dark(#f8cfc0,#5e2a1d);--ma:light-dark(#d4ebc4,#244a1a);--wb:light-dark(#e2d5f3,#3b2a5c);
 --ok:light-dark(#137a3a,#6fdc96);--bad:light-dark(#c0123f,#ff7aa0);--st:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.tema-light{color-scheme:light!important}body.tema-dark{color-scheme:dark!important}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
@@ -26,19 +27,21 @@ button,select,input{font:inherit;color:inherit}
 </head>
 <body>
 <style>
-header{background:var(--band);color:#fff;padding-block:14px 12px;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+header{--hd-bg:light-dark(#e8eefb,#0b1f4b);--hd-ink:light-dark(#0b1433,#fff);--hd-sub:light-dark(#1C3D6E,#c9d6ff);--hd-ctl:light-dark(#ffffff,#14306e);--hd-line:light-dark(#b7c4e2,#3a5ab0);--hd-btn:light-dark(#0b1f4b,#fff);--hd-btnink:light-dark(#fff,#0b1f4b);background:var(--hd-bg);color:var(--hd-ink);border-bottom:1px solid var(--line);padding-block:14px 12px;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
 header .in{max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
 header h1{font-size:30px;font-weight:800;letter-spacing:-.01em}
-header p{margin:0;color:#c9d6ff;font-size:14px;flex:1 1 320px}
+header p{margin:0;color:var(--hd-sub);font-size:14px;flex:1 1 320px}
 .bar{max-width:1500px;margin:10px auto 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.bar label{font-size:13px;color:#c9d6ff;display:flex;gap:6px;align-items:center}
-.bar select,.bar input{background:#14306e;border:1px solid #3a5ab0;border-radius:8px;padding:8px 10px;color:#fff;min-height:40px}
-.seg{display:flex;flex-wrap:wrap;border:1px solid #3a5ab0;border-radius:9px;overflow:hidden}
-.seg button{background:#14306e;border:0;color:#fff;padding:8px 12px;min-height:40px;cursor:pointer;font-weight:500}
-.seg button[aria-pressed=true]{background:var(--acc);font-weight:700}
+.bar label{font-size:13px;color:var(--hd-sub);display:flex;gap:6px;align-items:center}
+.bar select,.bar input{background:var(--hd-ctl);border:1px solid var(--hd-line);border-radius:8px;padding:8px 10px;color:var(--hd-ink);min-height:40px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--hd-line);border-radius:9px;overflow:hidden}
+.seg button{background:var(--hd-ctl);border:0;color:var(--hd-ink);padding:8px 12px;min-height:40px;cursor:pointer;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff;font-weight:700}
 .btn{background:#fff;color:var(--band);border:0;border-radius:9px;padding:8px 14px;min-height:40px;font-weight:700;cursor:pointer}
 .btn.sec{background:#14306e;color:#fff;border:1px solid #3a5ab0}
-.btn:focus-visible,.seg button:focus-visible,select:focus-visible{outline:3px solid #ffd34d;outline-offset:2px}
+.bar .btn{background:var(--hd-btn);color:var(--hd-btnink)}
+.bar .btn.sec{background:var(--hd-ctl);color:var(--hd-ink);border:1px solid var(--hd-line)}
+.btn:focus-visible,.seg button:focus-visible,select:focus-visible{outline:3px solid light-dark(#2348c9,#ffd34d);outline-offset:2px}
 </style>
 <header>
  <div class="in"><h1 id="t-naslov">MiMo v2 – cevovod</h1><p id="t-pod"></p></div>
@@ -52,6 +55,7 @@ header p{margin:0;color:#c9d6ff;font-size:14px;flex:1 1 320px}
   <button class="btn" id="bRun">Poženi ▸▸</button>
   <label><span id="l-hitrost">Hitrost</span> <input id="inSpeed" type="range" min="1" max="60" value="12" style="width:110px;padding:0"></label>
   <button class="btn sec" id="bCmp">Primerjava</button>
+  <button class="btn sec" id="bTema" aria-pressed="false"></button>
  </div>
 </header>
 
@@ -492,6 +496,26 @@ document.addEventListener('keydown', e => {
 window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (id && id !== S.prog.id && PR.some(p => p.id === id)) loadProg(id); });
 const h0 = location.hash.slice(1);
 loadProg(PR.some(p => p.id === h0) ? h0 : 'xs_A');
+
+/* svetli / temni način: data-theme na <html>, izbira se zapomni v brskalniku */
+(function () {
+  const root = document.documentElement, b = $('bTema'), G = B.gumbi;
+  const sistemTemno = () => window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  const trenutno = () => root.dataset.theme || (sistemTemno() ? 'dark' : 'light');
+  let tema = null;
+  function nastavi(t, shrani, uporabi) {
+    tema = t;
+    if (uporabi) { document.body.classList.toggle('tema-light', t === 'light'); document.body.classList.toggle('tema-dark', t === 'dark'); }
+    b.textContent = t === 'dark' ? G.svetlo : G.temno;
+    b.title = t === 'dark' ? G.svetloOpis : G.temnoOpis;
+    b.setAttribute('aria-pressed', t === 'light' ? 'true' : 'false');
+    if (shrani) { try { localStorage.setItem('mimo2_tema', t); } catch (e) {} }
+  }
+  let t0 = null; try { t0 = localStorage.getItem('mimo2_tema'); } catch (e) {}
+  const shranjena = t0 === 'light' || t0 === 'dark';
+  nastavi(shranjena ? t0 : trenutno(), false, shranjena);
+  b.addEventListener('click', () => nastavi(tema === 'dark' ? 'light' : 'dark', true, true));
+})();
 }
 </script>
 </body>
